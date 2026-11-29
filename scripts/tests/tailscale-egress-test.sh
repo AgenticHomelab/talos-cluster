@@ -20,7 +20,10 @@ yq -e '.spec.suspend == false and .spec.values.apiServerProxyConfig.mode == "fal
 [[ $(yq -r '.spec.values.proxyConfig.defaultTags' "$hr") == "tag:k8s" ]]
 [[ $(yq -r '.spec.values.operatorConfig.defaultTags[0]' "$hr") == "tag:k8s-operator" ]]
 config=$(kubectl kustomize kubernetes/infrastructure/tailscale/config)
-[[ $(printf '%s\n' "$config" | yq -N -r '.kind' | sort) == $'ProxyGroup\nService' ]]
+[[ $(printf '%s\n' "$config" | yq -N -r '.kind' | sort) == $'NetworkPolicy\nProxyGroup\nService' ]]
+printf '%s\n' "$config" | yq -e 'select(.kind == "NetworkPolicy") | .spec.podSelector.matchLabels."tailscale.com/parent-resource-type" == "proxygroup" and .spec.podSelector.matchLabels."tailscale.com/parent-resource" == "talos-home-egress"' >/dev/null
+printf '%s\n' "$config" | yq -e 'select(.kind == "NetworkPolicy") | .spec.ingress[0].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "tailscale"' >/dev/null
+printf '%s\n' "$config" | yq -e 'select(.kind == "NetworkPolicy") | .spec.ingress[1].from[0].namespaceSelector.matchLabels."kubernetes.io/metadata.name" == "alloy" and .spec.ingress[1].from[0].podSelector.matchLabels."app.kubernetes.io/name" == "alloy" and .spec.ingress[1].ports[0].protocol == "TCP" and .spec.ingress[1].ports[0].port == 10000 and .spec.ingress[1].ports[0].endPort == 10999' >/dev/null
 printf '%s\n' "$config" | yq -e 'select(.kind == "ProxyGroup") | .spec.type == "egress" and .spec.replicas == 2 and (.spec.tags | length) == 1 and .spec.tags[0] == "tag:k8s-egress"' >/dev/null
 printf '%s\n' "$config" | yq -e 'select(.kind == "Service") | .spec.type == "ExternalName" and (.spec.ports | length) == 1 and .spec.ports[0].port == 443 and .spec.ports[0].protocol == "TCP" and .metadata.annotations."tailscale.com/tailnet-fqdn" == "${CONTROL01_TAILNET_FQDN}" and .metadata.annotations."tailscale.com/proxy-group" == "talos-home-egress" and .metadata.annotations."kustomize.toolkit.fluxcd.io/ssa" == "IfNotPresent"' >/dev/null
 echo "PASS: Tailscale operator and shared egress config enabled, OCI Vault credential delivery and tags scoped."

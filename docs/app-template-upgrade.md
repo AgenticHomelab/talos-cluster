@@ -7,10 +7,9 @@ deployment request.
 ## Completed change
 
 The shared `flux-system/bjw-s-app-template` OCIRepository was upgraded from
-bjw-s `app-template` 5.0.1 to 5.3.0 in
-[PR #276](https://github.com/antief/talos-homelab/pull/276)
+bjw-s `app-template` 5.0.1 to 5.3.0 in historical archive PR #276
 (squash SHA `7e2f51ca4d9668b2ea0ee104c6db83c491b3ea22`).
-Documentation [PR #288](https://github.com/antief/talos-homelab/pull/288)
+Documentation archive PR #288
 was subsequently merged as
 `67ccdd7bab833b6c73fa7fddf523be42cfb643f1`.
 

@@ -28,9 +28,9 @@ merge, verify normal reconciliation, controller health, source revisions and all
 child Kustomizations/HelmReleases. A Git revert is not a proven CRD downgrade.
 
 Kubernetes 1.37 deployment remains BLOCKED by the recorded compatibility gate:
-Flux 2.9 documented support only through 1.36 at this review. PR #209 merged
-on 2026-10-30 and current Git pins Kubernetes 1.37.2. The merge does not prove
-Flux/CNI/CSI compatibility or a deployed version change. Preserve the
+Flux 2.9 documented support only through 1.36 at this review. Current
+`homelab-secrets/talos/cluster-template.yaml.in` pins Kubernetes `v1.36.4` and
+Talos `v1.14.6` (historical PR #209 had tested 1.37.2 earlier). Preserve the
 compatibility preflight and complete Omni template diff before any approved sync.
 
 ## Vaultwarden 1.37.4: completed
@@ -80,7 +80,7 @@ includes 23 production volumes and all five remaining 1.12.0 engines, plus the
 new Immich volumes. Use its timestamped actual results and backup coverage rather
 than inferring storage state from the manager/chart version.
 
-[PR #274](https://github.com/antief/talos-homelab/pull/274) was operator-merged as
+Historical archive PR #274 was operator-merged as
 `180076282d4b268694bfd625da7efc884fffd72c`; normal Flux deployed chart/manager
 1.13.0. [Deployment acceptance](longhorn-1.13.0-deployment-acceptance.md) **PASS**
 on 2026-10-19 after merged #335 supplied the standard CSI snapshot API/controller.

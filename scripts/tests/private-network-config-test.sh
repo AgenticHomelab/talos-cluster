@@ -119,4 +119,9 @@ if rg -n '(10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,
   exit 1
 fi
 
+if rg -n '(k0ti|10\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}|192\.168\.[0-9]{1,3}\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])\.[0-9]{1,3}\.[0-9]{1,3}|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]{1,3}\.[0-9]{1,3}|[A-Za-z0-9-]+\.ts\.net|ocid1\.)' "$repo_root/kubernetes"; then
+  echo 'Found environment-specific literal or private identifier in kubernetes/.' >&2
+  exit 1
+fi
+
 echo 'PASS: private network and contact consumers render from synthetic inputs.'

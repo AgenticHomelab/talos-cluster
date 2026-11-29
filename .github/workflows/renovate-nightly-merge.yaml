@@ -80,8 +80,8 @@ jobs:
               fi
 
               files="$(gh api --paginate "repos/$GH_REPO/pulls/$number/files?per_page=100" --jq '.[].filename')"
-              if [[ -z "$files" ]] || grep -Eq '^talos/' <<< "$files"; then
-                echo "Skipping #$number: Talos configuration or no changed files."
+              if [[ -z "$files" ]] || grep -Eq '^(talos|\.github/workflows)/' <<< "$files"; then
+                echo "Skipping #$number: Talos, workflow configuration, or no changed files."
                 continue
               fi
               if grep -Eq '^kubernetes/infrastructure/longhorn/' <<< "$files"; then

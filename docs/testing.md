@@ -73,9 +73,9 @@ they do not exercise real cluster admission or OCI.
 
 ## Separate operational acceptance
 
-Talos/Omni source rendering, machine identity injection checks, **real** HA and
-verification policies, CNPG backup freshness and their adversarial tests belong
-to the [private source CI](https://github.com/AgenticHomelab/homelab-secrets/blob/main/.github/workflows/validate.yml).
+Talos/Omni source rendering, machine identity injection checks, and **real** HA
+policies belong to the [private source CI](https://github.com/AgenticHomelab/homelab-secrets/blob/main/.github/workflows/validate.yml),
+while CNPG backup freshness and HA audit unit tests run in this repository's CI.
 Read-only live Omni drift requires a separate authorized operator action
 using the [private Talos runbook](https://github.com/AgenticHomelab/homelab-secrets/blob/main/talos/README.md).
 Neither repository CI receives live cluster credentials.

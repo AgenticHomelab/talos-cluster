@@ -1,0 +1,32 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-tailscale-egress-proxy-ingress
+  namespace: tailscale
+spec:
+  # ProxyGroup pods carry these operator-managed labels. Keep the controller
+  # and unrelated Tailscale resources outside this policy.
+  podSelector:
+    matchLabels:
+      tailscale.com/parent-resource-type: proxygroup
+      tailscale.com/parent-resource: talos-home-egress
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: alloy
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+      ports:
+        # Tailscale operator v1.104.4 maps target ports to Pod match ports in
+        # [10000, 11000); the ExternalName Service's port 443 is not the Pod port.
+        - protocol: TCP
+          port: 10000
+          endPort: 10999

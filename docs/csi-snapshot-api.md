@@ -5,7 +5,7 @@ Status: **deployed through merged PR #335; read-only acceptance PASS on
 [Actual deployment evidence](longhorn-1.13.0-deployment-acceptance.md) records
 three Established CRDs, 2/2 controller availability, renewing leadership, resolved
 CSI missing-resource errors and 613.383 seconds of stable storage/application
-observation. Merged [PR #334](https://github.com/antief/talos-homelab/pull/334)
+observation. Historical archive PR #334
 records manager acceptance and its then-unapproved engine plan. The subsequent
 separately approved [engine campaign](longhorn-1.13-engine-upgrade-execution.md)
 records the current execution state.
