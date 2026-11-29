@@ -109,13 +109,15 @@ elif 'get clusters.postgresql.cnpg.io' in args:
     data = {'items': [cluster]}
 elif 'get cluster.postgresql.cnpg.io' in args:
     data = cluster
-    if '-n matrix ' in args and os.environ.get('MATRIX_BACKUP') == 'archive-failed':
-        data['status']['conditions'][0]['status'] = 'False'
+    for namespace in ('matrix', 'immich'):
+        if f'-n {namespace} ' in args and os.environ.get(f'{namespace.upper()}_BACKUP') == 'archive-failed':
+            data['status']['conditions'][0]['status'] = 'False'
 elif 'get objectstore.' in args:
-    name = 'matrix-postgres' if '-n matrix ' in args else 'authentik-postgres'
+    namespace = sys.argv[sys.argv.index('-n') + 1]
+    name = f'{namespace}-postgres'
     timestamp = datetime.datetime.fromtimestamp(
         int(os.environ['HA_AUDIT_FIXTURE_EPOCH']), datetime.timezone.utc)
-    if name == 'matrix-postgres' and os.environ.get('MATRIX_BACKUP') == 'stale':
+    if os.environ.get(f'{namespace.upper()}_BACKUP') == 'stale':
         timestamp -= datetime.timedelta(hours=27)
     data = {'status': {'serverRecoveryWindow': {name: {
         'lastSuccessfulBackupTime': timestamp.isoformat()}}}}
@@ -158,3 +160,13 @@ for failure in archive-failed stale; do
   fi
 done
 echo 'PASS: HA audit rejects Matrix archive failures and stale backups independently of Authentik'
+
+# Healthy Authentik and Matrix backups must not mask an Immich backup failure.
+for failure in archive-failed stale; do
+  if IMMICH_BACKUP="$failure" PATH="$tmpdir/bin:$PATH" "$audit" --policy "$tmpdir/ready-policy.yaml" > "$tmpdir/audit.log" 2>&1; then
+    echo "audit accepted Immich backup failure: $failure" >&2
+    exit 1
+  fi
+  grep -Fq 'immich-postgres' "$tmpdir/audit.log"
+done
+echo 'PASS: HA audit rejects Immich archive failures and stale backups'
