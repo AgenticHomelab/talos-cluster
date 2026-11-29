@@ -19,6 +19,9 @@ spec:
     podAntiAffinityType: required
 
   postgresql:
+    parameters:
+      # Bound replication-slot retention; archive failures can still retain WAL.
+      max_slot_wal_keep_size: "10GB"
     synchronous:
       method: any
       number: 1
