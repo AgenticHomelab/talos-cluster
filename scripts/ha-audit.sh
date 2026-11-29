@@ -348,7 +348,7 @@ else
 fi
 
 printf '\n%s\n' '=== CloudNativePG backup freshness ==='
-for namespace in authentik matrix; do
+for namespace in authentik matrix immich; do
   if "$repo_root/scripts/cnpg-backup-audit.sh" \
     --namespace "$namespace" \
     --cluster "$namespace-postgres" \
