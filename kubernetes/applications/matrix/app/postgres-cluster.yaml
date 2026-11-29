@@ -8,10 +8,10 @@ metadata:
 spec:
   instances: 3
 
-  # CNPG Barman handles consistent PITR backups; exclude DB PVCs from daily crash-consistent Longhorn NFS backups.
   inheritedMetadata:
     labels:
-      recurring-job-group.longhorn.io/default: disabled
+      recurring-job.longhorn.io/source: enabled
+      recurring-job-group.longhorn.io/default: enabled
 
   affinity:
     enablePodAntiAffinity: true
