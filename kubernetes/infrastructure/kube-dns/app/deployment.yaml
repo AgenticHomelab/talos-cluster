@@ -3,6 +3,8 @@ kind: Deployment
 metadata:
   name: coredns
   namespace: kube-system
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   selector:
     matchLabels:
