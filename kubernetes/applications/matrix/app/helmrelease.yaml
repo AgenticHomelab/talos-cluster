@@ -18,13 +18,11 @@ spec:
       retries: 3
 
   upgrade:
+    # An image rollback cannot undo database migrations. Do not automatically
+    # roll back an established Matrix release after a failed upgrade.
     remediation:
-      retries: 1
-      strategy: rollback
-      remediateLastFailure: true
-
-  rollback:
-    cleanupOnFail: true
+      retries: 0
+      remediateLastFailure: false
 
   values:
     controllers:
