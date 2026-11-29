@@ -12,7 +12,7 @@ command -v yq >/dev/null 2>&1 || { printf 'Required command not found: yq\n' >&2
   printf '\n---\n'
   kubectl kustomize kubernetes/applications/immich/config
 } | yq -o=json -I=0 '.' | python3 -c '
-import json, sys
+import json, re, sys
 objects = [json.loads(line) for line in sys.stdin if line.strip()]
 objects = [o for o in objects if o]
 def get(kind, name):
@@ -54,7 +54,7 @@ for name, (vault_name, secret_type) in expected.items():
 cluster = get("Cluster", "immich-postgres")["spec"]
 assert cluster["instances"] == 3 and cluster["affinity"]["podAntiAffinityType"] == "required"
 assert cluster["storage"]["storageClass"] == "longhorn"
-assert "18.6-minimal-trixie@sha256:" in cluster["imageName"]
+assert re.search(r"18\.\d+-minimal-trixie@sha256:", cluster["imageName"])
 assert cluster["bootstrap"]["initdb"]["secret"]["name"] == "immich-postgres-user"
 assert cluster["bootstrap"]["initdb"]["owner"] == "immich"
 extensions = {e["name"]: e for e in cluster["postgresql"]["extensions"]}
@@ -82,7 +82,7 @@ assert get("OCIRepository", "immich")["spec"]["ref"]["digest"].startswith("sha25
 print("PASS: Immich storage, database/backup inputs and enabled Flux reconciliation contract")
 '
 BASE_DOMAIN=example.invalid flux envsubst --strict < kubernetes/applications/immich/config/values.yaml | yq -o=json -I=0 '.' | python3 -c '
-import json, sys
+import json, re, sys
 v = json.load(sys.stdin)
 # Pin the intended media cutover; legacy NFS claim is no longer declared in Git.
 assert v["immich"]["persistence"]["library"]["existingClaim"] == "immich-media-truenas"

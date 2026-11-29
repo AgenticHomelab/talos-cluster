@@ -3,8 +3,15 @@ kind: Cluster
 metadata:
   name: authentik-postgres
   namespace: authentik
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
 spec:
   instances: 3
+
+  # CNPG Barman handles consistent PITR backups; exclude DB PVCs from daily crash-consistent Longhorn NFS backups.
+  inheritedMetadata:
+    labels:
+      recurring-job-group.longhorn.io/default: disabled
 
   affinity:
     enablePodAntiAffinity: true
