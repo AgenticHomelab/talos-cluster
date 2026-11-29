@@ -14,6 +14,9 @@ spec:
     topologyKey: kubernetes.io/hostname
     podAntiAffinityType: required
   postgresql:
+    parameters:
+      # Bound replication-slot retention; archive failures can still retain WAL.
+      max_slot_wal_keep_size: "10GB"
     shared_preload_libraries:
       - vchord.so
     extensions:
