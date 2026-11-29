@@ -22,3 +22,4 @@ spec:
     - name: external-secrets-config
     - name: matrix
     - name: cloudnative-pg
+    - name: longhorn
