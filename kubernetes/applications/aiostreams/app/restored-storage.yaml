@@ -1,0 +1,38 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: aiostreams-restore-20261129-26nov
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  claimRef:
+    namespace: aiostreams
+    name: aiostreams-restored-20261129
+  csi:
+    driver: driver.longhorn.io
+    volumeHandle: aiostreams-restore-20261129-26nov
+    fsType: ext4
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: aiostreams-restored-20261129
+  namespace: aiostreams
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  storageClassName: ""
+  volumeName: aiostreams-restore-20261129-26nov
+  resources:
+    requests:
+      storage: 1Gi
