@@ -45,7 +45,7 @@ spec:
 
             env:
               MUMBLE_CONFIG_WELCOMETEXT: "Welcome to mumble.${BASE_DOMAIN}"
-              MUMBLE_CONFIG_REGISTERNAME: "k0ti Mumble"
+              MUMBLE_CONFIG_REGISTERNAME: "Homelab Mumble"
               MUMBLE_CONFIG_REGISTERHOSTNAME: "mumble.${BASE_DOMAIN}"
               MUMBLE_CONFIG_USERS: "25"
               MUMBLE_CONFIG_BANDWIDTH: "72000"

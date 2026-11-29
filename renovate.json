@@ -13,6 +13,7 @@
   "automerge": false,
   "prHourlyLimit": 2,
   "prConcurrentLimit": 8,
+  "minimumReleaseAge": "3 days",
   "rebaseWhen": "auto",
   "addLabels": [
     "dependencies"
@@ -20,6 +21,7 @@
   "vulnerabilityAlerts": {
     "enabled": true,
     "vulnerabilityFixStrategy": "lowest",
+    "minimumReleaseAge": "0 days",
     "labels": [
       "security",
       "renovate/security"
@@ -51,7 +53,9 @@
       "description": "Flag Flux control-plane updates",
       "matchFileNames": [
         "kubernetes/flux/**",
-        "kubernetes/infrastructure/flux-operator/**"
+        "kubernetes/clusters/talos-home/**",
+        "kubernetes/infrastructure/flux-operator/**",
+        "kubernetes/infrastructure/flux-web-ui/**"
       ],
       "addLabels": [
         "renovate/platform"
@@ -74,7 +78,9 @@
       "matchFileNames": [
         "kubernetes/infrastructure/longhorn/**",
         "kubernetes/infrastructure/cloudnative-pg/**",
-        "kubernetes/infrastructure/barman-cloud/**"
+        "kubernetes/infrastructure/barman-cloud/**",
+        "kubernetes/infrastructure/truenas-csi/**",
+        "kubernetes/infrastructure/snapshot-controller/**"
       ],
       "addLabels": [
         "renovate/storage-data"
@@ -99,28 +105,12 @@
       "dependencyDashboardApproval": false
     },
     {
-      "description": "Longhorn chart updates use the earlier GitHub Actions merge window",
-      "matchFileNames": [
-        "kubernetes/infrastructure/longhorn/**"
-      ]
-    },
-    {
       "description": "Do not automatically merge Talos Linux or Kubernetes version updates",
       "matchPackageNames": [
         "siderolabs/talos",
         "kubernetes/kubernetes"
       ],
       "automerge": false
-    },
-    {
-      "description": "Block unavailable Traefik chart 42.4.0 until upstream publishes it",
-      "matchDatasources": [
-        "helm"
-      ],
-      "matchPackageNames": [
-        "traefik"
-      ],
-      "allowedVersions": "!/^42\\.4\\.0$/"
     },
     {
       "description": "Block confirmed unavailable Traefik chart 43.0.0 until upstream publishes it",
@@ -141,19 +131,6 @@
         "tailscale-operator"
       ],
       "allowedVersions": "!/^1\\.104\\.7$/"
-    },
-    {
-      "description": "Exclude the confirmed broken Valheim container image 3.8.11; keep other updates eligible",
-      "matchDatasources": [
-        "docker"
-      ],
-      "matchPackageNames": [
-        "mbround18/valheim"
-      ],
-      "matchFileNames": [
-        "kubernetes/applications/valheim/**"
-      ],
-      "allowedVersions": "!/^3\\.8\\.11$/"
     },
     {
       "description": "GitHub Actions owns nightly merges; Renovate must never merge directly",

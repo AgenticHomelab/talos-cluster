@@ -44,10 +44,7 @@ _Avoid_: Startup order, soft dependency
 Longhorn-backed block storage replicated across Talos nodes.
 
 **Shared Storage**:
-Dynamic TrueNAS-backed NFS storage whose availability depends on TrueNAS and the LAN.
-
-**Static NAS Storage**:
-A named TrueNAS dataset mounted through a static PersistentVolume and managed outside the Kubernetes resource lifecycle.
+Dynamic TrueNAS-backed NFS storage provisioned via `truenas-csi` whose availability depends on TrueNAS and the LAN.
 
 **Bootstrap Secret**:
 An independently provisioned credential required before GitOps or ESO can recover: the private Git SSH deploy credential and the ESO OCI API signing credential.
