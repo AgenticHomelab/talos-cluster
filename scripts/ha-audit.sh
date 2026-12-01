@@ -81,20 +81,33 @@ validate_policy() {
     return 1
   fi
 
-  missing_fields="$(
+  missing_fields_count="$(
     yq -r '
-      .services[]
+      [.services[]
       | select(
           (.name // "") == "" or
           (.class // "") == "" or
           (.recoveryBudgetSeconds | type) != "!!int" or
           (.probe.type // "") == "" or
           (.probe.target // "") == ""
-        )
-      | .name // "<unnamed>"
-    ' "$policy" | head -n 1
+        )]
+      | length
+    ' "$policy"
   )"
-  if [[ -n "$missing_fields" ]]; then
+  if ((missing_fields_count > 0)); then
+    missing_fields="$(
+      yq -r '
+        .services[]
+        | select(
+            (.name // "") == "" or
+            (.class // "") == "" or
+            (.recoveryBudgetSeconds | type) != "!!int" or
+            (.probe.type // "") == "" or
+            (.probe.target // "") == ""
+          )
+        | .name // "<unnamed>"
+      ' "$policy" | head -n 1
+    )"
     echo "service '$missing_fields' is missing required policy fields" >&2
     return 1
   fi
