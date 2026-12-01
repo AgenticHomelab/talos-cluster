@@ -49,6 +49,26 @@ grep -Fq "seamless service 'example' must declare a supported replicated workloa
 
 echo "PASS: seamless services require an auditable replicated workload"
 
+cat >"$tmpdir/missing-fields.yaml" <<'EOF'
+apiVersion: homelab.example/v1alpha1
+kind: AvailabilityPolicy
+services:
+  - name: example
+    class: management
+    recoveryBudgetSeconds: 300
+    probe:
+      type: workload
+EOF
+
+if "$audit" --policy "$tmpdir/missing-fields.yaml" --policy-only >"$tmpdir/stdout" 2>"$tmpdir/stderr"; then
+  echo "expected a service with missing required fields to fail validation" >&2
+  exit 1
+fi
+
+grep -Fq "service 'example' is missing required policy fields" "$tmpdir/stderr"
+
+echo 'PASS: availability policy still reports selected services missing required fields'
+
 cat >"$tmpdir/invalid-kind.yaml" <<'EOF'
 apiVersion: homelab.example/v1alpha1
 kind: AvailabilityPolicy
@@ -139,6 +159,13 @@ services:
     workload: {kind: daemonset, namespace: fixture, name: fixture, minReplicas: 3}
     probe: {type: workload, target: fixture/fixture}
 YAML
+if ! "$audit" --policy "$tmpdir/ready-policy.yaml" --policy-only >"$tmpdir/stdout" 2>"$tmpdir/stderr"; then
+  cat "$tmpdir/stderr" >&2
+  echo "expected a complete policy to pass when no invalid service is selected" >&2
+  exit 1
+fi
+grep -Fq 'PASS: availability policy is valid:' "$tmpdir/stdout"
+echo 'PASS: empty invalid-service selection does not reject a complete availability policy'
 if ! PATH="$tmpdir/bin:$PATH" "$audit" --policy "$tmpdir/ready-policy.yaml" > "$tmpdir/audit.log"; then
   cat "$tmpdir/audit.log" >&2
   exit 1
