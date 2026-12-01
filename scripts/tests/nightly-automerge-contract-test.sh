@@ -19,6 +19,25 @@ assert config["dependencyDashboardApproval"] is False
 assert "kubernetes/infrastructure/snapshot-controller/config/upstream/**" in config["ignorePaths"]
 
 rules = config["packageRules"]
+assert not any(
+    "tailscale-operator" in rule.get("matchPackageNames", [])
+    and rule.get("allowedVersions") == "!/^1\\.104\\.7$/"
+    for rule in rules
+), "published Tailscale chart 1.104.7 must not remain blocked"
+traefik_hold = next(
+    (
+        rule
+        for rule in rules
+        if rule.get("matchDatasources") == ["helm"]
+        and rule.get("matchPackageNames") == ["traefik"]
+    ),
+    None,
+)
+assert traefik_hold is not None
+assert traefik_hold.get("allowedVersions") == "!/^43\\.0\\.0$/"
+assert "CRD" in traefik_hold.get("description", ""), (
+    "the exact Traefik 43.0.0 hold must explain its reviewed CRD prerequisite"
+)
 assert all(rule.get("automerge") is not True for rule in rules)
 assert all("automergeSchedule" not in rule for rule in rules)
 assert rules[-1].get("matchPackageNames") == ["*"]
