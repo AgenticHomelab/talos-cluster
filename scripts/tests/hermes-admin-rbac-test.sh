@@ -9,7 +9,7 @@ role=next(x for x in objects if x["kind"]=="ClusterRole")
 binding=next(x for x in objects if x["kind"]=="ClusterRoleBinding")
 assert role["metadata"]=={"name":"hermes-maintenance"}
 assert binding["kind"]=="ClusterRoleBinding"
-assert binding["metadata"]=={"name":"hermes-admin"}
+assert binding["metadata"]=={"name":"hermes-admin-maintenance"}
 assert binding["roleRef"]=={"apiGroup":"rbac.authorization.k8s.io","kind":"ClusterRole","name":"hermes-maintenance"}
 assert binding["subjects"]==[{"apiGroup":"rbac.authorization.k8s.io","kind":"Group","name":"hermes-admin"}]
 expected = {
