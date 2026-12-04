@@ -3,3 +3,5 @@ kind: Kustomization
 resources:
   - clusterrole.yaml
   - clusterrolebinding.yaml
+  - longhorn-snapshots-role.yaml
+  - longhorn-snapshots-rolebinding.yaml
