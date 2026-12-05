@@ -10,11 +10,21 @@ import sys
 
 objects = [json.loads(line) for line in sys.stdin if line.strip()]
 assert {x["kind"] for x in objects} == {"ClusterRole", "ClusterRoleBinding", "Role", "RoleBinding"}
-assert len(objects) == 4
+assert len(objects) == 6
 cluster_role = next(x for x in objects if x["kind"] == "ClusterRole")
 cluster_binding = next(x for x in objects if x["kind"] == "ClusterRoleBinding")
-snapshot_role = next(x for x in objects if x["kind"] == "Role")
-snapshot_binding = next(x for x in objects if x["kind"] == "RoleBinding")
+snapshot_role = next(
+    x for x in objects if x["kind"] == "Role" and x["metadata"].get("name") == "hermes-readonly-longhorn-snapshots"
+)
+snapshot_binding = next(
+    x for x in objects if x["kind"] == "RoleBinding" and x["metadata"].get("name") == "hermes-readonly-longhorn-snapshots"
+)
+backuptarget_role = next(
+    x for x in objects if x["kind"] == "Role" and x["metadata"].get("name") == "hermes-readonly-longhorn-backuptargets"
+)
+backuptarget_binding = next(
+    x for x in objects if x["kind"] == "RoleBinding" and x["metadata"].get("name") == "hermes-readonly-longhorn-backuptargets"
+)
 assert cluster_role["metadata"] == {"name": "hermes-readonly"}
 assert cluster_binding["metadata"] == {"name": "hermes-readonly"}
 assert cluster_binding["roleRef"] == {
@@ -45,6 +55,28 @@ assert snapshot_binding["roleRef"] == {
     "name": "hermes-readonly-longhorn-snapshots",
 }
 assert snapshot_binding["subjects"] == [
+    {"apiGroup": "rbac.authorization.k8s.io", "kind": "Group", "name": "hermes-readonly"}
+]
+assert backuptarget_role["apiVersion"] == "rbac.authorization.k8s.io/v1"
+assert backuptarget_role["metadata"] == {
+    "name": "hermes-readonly-longhorn-backuptargets",
+    "namespace": "longhorn-system",
+}
+assert backuptarget_role["rules"] == [{
+    "apiGroups": ["longhorn.io"],
+    "resources": ["backuptargets"],
+    "verbs": ["list"],
+}]
+assert backuptarget_binding["metadata"] == {
+    "name": "hermes-readonly-longhorn-backuptargets",
+    "namespace": "longhorn-system",
+}
+assert backuptarget_binding["roleRef"] == {
+    "apiGroup": "rbac.authorization.k8s.io",
+    "kind": "Role",
+    "name": "hermes-readonly-longhorn-backuptargets",
+}
+assert backuptarget_binding["subjects"] == [
     {"apiGroup": "rbac.authorization.k8s.io", "kind": "Group", "name": "hermes-readonly"}
 ]
 base = {"get", "list"}
@@ -93,5 +125,5 @@ assert all(resource not in {"secrets", "configmaps", "events", "pods/log", "pods
 assert all(verb not in {"watch", "create", "update", "patch", "delete"}
            for _, _, verb in permissions)
 assert not any(item["kind"] in {"Role", "RoleBinding"} and item["metadata"].get("namespace") != "longhorn-system" for item in objects)
-print("PASS: existing allow/deny policy preserved; snapshot list is namespace-scoped; ingress list and three named Flux CRD gets only")
+print("PASS: existing allow/deny policy preserved; snapshot and BackupTarget lists are namespace-scoped; ingress list and three named Flux CRD gets only")
 '

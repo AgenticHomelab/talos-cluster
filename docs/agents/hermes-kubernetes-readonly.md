@@ -9,12 +9,16 @@ absent because they can persist unprojected specs or text in agent history.
 Existing bounded, sanitized native projections remain the approved path for
 Events, workload logs and detailed storage ownership.
 
-The `hermes-readonly` group has only three additional preflight reads: list
+The `hermes-readonly` group has four additional preflight reads: list
 `ingresses.networking.k8s.io` for the existing all-namespace ingress inventory;
-list `snapshots.longhorn.io` only in `longhorn-system` through a namespaced
-RoleBinding; and get only the three Flux CRD definitions used by the existing
-nightly `flux check` (`gitrepositories`, `kustomizations` and `helmreleases`),
-using exact `resourceNames`. It does not gain CRD listing, watch, object writes,
+list `snapshots.longhorn.io` and list `backuptargets.longhorn.io` only in
+`longhorn-system`, each through a separate namespaced RoleBinding; and get only
+the three Flux CRD definitions used by the existing nightly `flux check`
+(`gitrepositories`, `kustomizations` and `helmreleases`), using exact
+`resourceNames`. The BackupTarget list permission addresses the 2026-12-05
+nightwatch's observed Forbidden on its bounded target-inventory read; the
+collector projects only safe counts/status and never emits target URLs or
+credential references. It does not gain CRD listing, watch, object writes,
 Secrets, Events or raw logs.
 
 The detailed machine addresses, service identities, historical records and
