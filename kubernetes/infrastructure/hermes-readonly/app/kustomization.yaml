@@ -5,3 +5,5 @@ resources:
   - clusterrolebinding.yaml
   - longhorn-snapshots-role.yaml
   - longhorn-snapshots-rolebinding.yaml
+  - longhorn-backuptarget-role.yaml
+  - longhorn-backuptarget-rolebinding.yaml
