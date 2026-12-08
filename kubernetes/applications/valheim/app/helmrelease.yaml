@@ -138,7 +138,8 @@ spec:
         storageClass: longhorn
         accessMode: ReadWriteOnce
         # Staged updates retain install rollback copies on this volume.
-        size: 50Gi
+        # Keep measured headroom for the active install and retained generations.
+        size: 80Gi
         retain: true
         globalMounts:
           - path: /home/steam/valheim
