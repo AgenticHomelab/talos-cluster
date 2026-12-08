@@ -42,7 +42,7 @@ spec:
           main:
             image:
               repository: mbround18/valheim
-              tag: 3.8.15
+              tag: 3.9.0
               pullPolicy: IfNotPresent
 
             env:
