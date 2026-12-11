@@ -43,7 +43,7 @@ spec:
           config:
             image:
               repository: matrixdotorg/synapse
-              tag: v1.166.0
+              tag: v1.167.0
               pullPolicy: IfNotPresent
             command:
               - python
@@ -66,7 +66,7 @@ spec:
             image:
               # renovate: datasource=docker depName=matrixdotorg/synapse
               repository: matrixdotorg/synapse
-              tag: v1.166.0
+              tag: v1.167.0
               pullPolicy: IfNotPresent
             env:
               SYNAPSE_CONFIG_PATH: /config/homeserver.yaml
