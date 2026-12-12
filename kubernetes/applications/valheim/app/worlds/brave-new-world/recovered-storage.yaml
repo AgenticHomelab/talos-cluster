@@ -34,4 +34,5 @@ spec:
   storageClassName: longhorn
   resources:
     requests:
-      storage: 30Gi
+      # Staged updates retain installation rollback copies; keep measured headroom.
+      storage: 80Gi
