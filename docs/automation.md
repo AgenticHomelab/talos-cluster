@@ -8,8 +8,10 @@ Longhorn chart updates retain their earlier 00:00–02:00 window.
 Talos Linux and Kubernetes version upgrades remain excluded.
 
 The scheduled sweep is requested every 15 minutes from 00:07 through 03:52
-Europe/Helsinki, avoiding GitHub's busiest top-of-hour minute. New or updated
-Renovate PR events trigger the same job immediately when GitHub delivers them.
+Europe/Helsinki, avoiding GitHub's busiest top-of-hour minute. Dispatch and
+scheduled sweeps inspect the full open queue, so Renovate PR activity is
+picked up by the next sweep. GitHub's default Actions event policy blocks
+pull_request_target in this public repository, so the merger avoids that trigger.
 It makes real squash-merge API calls for eligible PRs, with exact-head
 protection and normal GitHub merge gates. It does not check out PR code, build
 images, render charts, run tests or access the cluster. GitHub may delay or

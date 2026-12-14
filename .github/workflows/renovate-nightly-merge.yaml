@@ -1,14 +1,13 @@
 name: Merge Renovate PRs overnight
 
 on:
+  # Both sweeps inspect the full Renovate queue; no privileged PR event is needed.
   repository_dispatch:
     types: [renovate-nightly-merge]
   schedule:
     # Avoid GitHub's busy top-of-hour schedule slot; scheduling remains best-effort.
     - cron: '7,22,37,52 0-3 * * *'
       timezone: Europe/Helsinki
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
 
 concurrency:
   group: renovate-nightly-merge
@@ -21,10 +20,7 @@ jobs:
     if: >-
       vars.RENOVATE_NIGHTLY_MERGE_ENABLED == 'true' &&
       (github.event_name == 'schedule' ||
-       github.event_name == 'repository_dispatch' ||
-       (github.event_name == 'pull_request_target' &&
-        github.event.pull_request.user.login == 'renovate[bot]' &&
-        github.event.pull_request.head.repo.full_name == github.repository))
+       github.event_name == 'repository_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

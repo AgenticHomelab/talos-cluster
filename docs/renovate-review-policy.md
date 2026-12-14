@@ -17,11 +17,13 @@ independently monitors and repairs runtime failures.
   upgrade procedure.
 - No new CI, Helm rendering, cluster access or custom service is required.
 
-The independent `control-01` systemd timer submits a `repository_dispatch`
-event of type `renovate-nightly-merge` at 00:15 and 00:45 in each hour from
-00:00 through 03:59 (`Europe/Helsinki`). This dispatch triggers the **same**
-GitHub Actions merger; no host-side PR selection or merge happens. GitHub's
-`pull_request_target` events still trigger it on Renovate PR activity.
+The independent control-01 systemd timer submits a repository_dispatch event
+of type renovate-nightly-merge at 00:15 and 00:45 in each hour from 00:00
+through 03:59 (Europe/Helsinki). This dispatch triggers the same GitHub Actions
+merger; no host-side PR selection or merge happens. The workflow avoids
+pull_request_target because GitHub's default Actions event policy blocks it
+here. Scheduled and dispatch sweeps inspect the full queue, so Renovate PR
+activity is picked up by the next sweep.
 
 The GitHub `schedule` also requests fallback sweeps every 15 minutes from
 00:07 through 03:52. GitHub-hosted scheduled jobs may start hours late or be
