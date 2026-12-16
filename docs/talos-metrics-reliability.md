@@ -184,3 +184,35 @@ A second snapshot caught 415 pending. Fifteen finite local telemetry observation
 at 09:13:33–09:13:51 UTC then all reported pending=0 and failed=0, with a recent
 highest-sent timestamp. The queue drained without intervention. A single
 instantaneous value is not a persistent-backlog diagnosis or evidence of loss.
+
+## Graceful shutdown headroom and non-restarting re-verification
+
+To avoid Kubernetes `SIGKILL` racing with Alloy's hardcoded 60s
+`remoteFlushDeadline` during routine graceful rollouts or node drains when the
+receiver is reachable, `controller.terminationGracePeriodSeconds` is set to
+`75` (enforced by `scripts/tests/talos-metrics-test.sh`). This does **not**
+bypass upstream `grafana/alloy#5320` (samples older than process startup are
+still dropped if Alloy restarts while a backlog is unsent); avoiding collector
+restarts during transport outages remains the primary mitigation.
+
+### Bounded operator re-verification procedure (no Pod restart)
+
+When the operator approves a live transport-buffering check, test recovery
+**without restarting the Alloy Pod** (unlike the 2026-10-15 `hostAliases`
+exercise, which replaced the Pod twice):
+
+1. Snapshot Alloy Pod UID/restartCount, `prometheus_remote_storage_samples_pending`,
+   `prometheus_remote_storage_highest_timestamp_in_seconds`, and PVC free space
+   (require >1 GiB free and `pending == 0`).
+2. Apply a temporary, operator-approved egress block scoped strictly to the
+   `alloy` Pod's remote-write target (e.g., a temporary `NetworkPolicy` in
+   namespace `alloy` blocking egress to the `tailscale` namespace on port 443)
+   without modifying the Alloy `StatefulSet` spec.
+3. Wait for one full 60s scrape cycle (hard maximum 3 minutes; abort earlier if
+   `pending > 10000` or WAL growth exceeds 128 MiB) and confirm Alloy Pod UID
+   and restartCount are unchanged while `samples_pending` rises.
+4. Remove the temporary egress block and confirm `samples_pending` drains to `0`
+   with `failed` unchanged.
+5. Query raw VictoriaMetrics timestamps on `control-01` for `talos/alloy` and
+   `talos/kube-state-metrics` to confirm samples timestamped inside the fault
+   window arrived after transport restoration.

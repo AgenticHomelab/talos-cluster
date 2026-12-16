@@ -61,7 +61,9 @@ spec:
       replicas: 1
       hostNetwork: false
       hostPID: false
-      terminationGracePeriodSeconds: 60
+      # Exceed Alloy's hardcoded 60s remoteFlushDeadline so graceful rollouts
+      # can finish flushing and close the WAL cleanly before SIGKILL.
+      terminationGracePeriodSeconds: 75
       enableStatefulSetAutoDeletePVC: false
       volumeClaimTemplates:
         - metadata:

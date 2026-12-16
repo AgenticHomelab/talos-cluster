@@ -28,7 +28,10 @@ for contract in \
   'password_file = "/etc/alloy/remote-write/password"' \
   'server_name = "metrics.${BASE_DOMAIN}"' \
   'follow_redirects = false' \
-  '"cluster" = "talos-home"'; do
+  '"cluster" = "talos-home"' \
+  'truncate_frequency = "1h"' \
+  'min_keepalive_time = "5m"' \
+  'max_keepalive_time = "8h"'; do
   printf '%s\n' "$config" | rg -F "$contract" >/dev/null
 done
 # The temporary trust exception must be local to the kubelet scrape, never OCI/API.
@@ -92,6 +95,7 @@ echo 'PASS: scoped node discovery/projection, kubelet-only trust exception, requ
     all(.[] | select(.kind == "ServiceAccount"); .automountServiceAccountToken == false) and
     all(.[] | select(.kind == "StatefulSet");
       .spec.replicas == 1 and (.spec.template.spec.containers | length) == 1 and
+      .spec.template.spec.terminationGracePeriodSeconds >= 75 and
       .spec.volumeClaimTemplates[0].spec.resources.requests.storage == "2Gi" and
       .spec.volumeClaimTemplates[0].spec.storageClassName == "longhorn" and
       .spec.volumeClaimTemplates[0].spec.accessModes == ["ReadWriteOnce"] and
