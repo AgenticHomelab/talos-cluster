@@ -111,14 +111,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes --no-install-recommends gettext-base
+          # Hosted runners may already have envsubst. Avoid a redundant apt refresh,
+          # which can stall on the runner image's HTTP package mirror.
+          if ! command -v envsubst >/dev/null 2>&1; then
+            if [[ -f /etc/apt/apt-mirrors.txt ]]; then
+              sudo sed -i \
+                's|http://us-east-2.ec2.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' \
+                /etc/apt/apt-mirrors.txt
+            fi
+            timeout 150s sudo apt-get \
+              -o Acquire::Retries=0 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 update
+            timeout 150s sudo apt-get install --yes --no-install-recommends gettext-base
+          fi
+          command -v envsubst
 
       - name: Validate workflows and Renovate configuration
         shell: bash
         run: |
           set -euo pipefail
-          actionlint .github/workflows/*.yaml
+          actionlint
           npx --yes --package "renovate@${RENOVATE_VERSION}" \
             renovate-config-validator --no-global --strict renovate.json
 

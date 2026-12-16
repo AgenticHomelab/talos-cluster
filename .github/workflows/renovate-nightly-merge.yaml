@@ -21,7 +21,7 @@ jobs:
       vars.RENOVATE_NIGHTLY_MERGE_ENABLED == 'true' &&
       (github.event_name == 'schedule' ||
        github.event_name == 'repository_dispatch')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions:
       checks: read
