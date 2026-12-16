@@ -5,6 +5,7 @@ metadata:
 spec:
   type: egress
   replicas: 2
+  proxyClass: talos-home-egress
   hostnamePrefix: talos-home-egress
   tags:
     - tag:k8s-egress
