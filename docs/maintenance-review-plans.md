@@ -27,11 +27,9 @@ validation, exact-head CI and current-base integration evidence. After an approv
 merge, verify normal reconciliation, controller health, source revisions and all
 child Kustomizations/HelmReleases. A Git revert is not a proven CRD downgrade.
 
-Kubernetes 1.37 deployment remains BLOCKED by the recorded compatibility gate:
-Flux 2.9 documented support only through 1.36 at this review. Current
-`homelab-secrets/talos/cluster-template.yaml.in` pins Kubernetes `v1.36.4` and
-Talos `v1.14.6` (historical PR #209 had tested 1.37.2 earlier). Preserve the
-compatibility preflight and complete Omni template diff before any approved sync.
+For the Kubernetes 1.37.4 target, follow the [Flux 2.10.1 distribution
+review](flux-distribution-upgrade.md). Preserve the compatibility preflight
+and complete Omni template diff before any approved sync.
 
 ## Vaultwarden 1.37.4: completed
 
@@ -111,14 +109,12 @@ independent offsite DR. Historical backups/BackupVolumes remain protected.
 
 ## Talos and Kubernetes
 
-PR #210 and PR #209 merged on 2026-10-30. Current Git pins Talos v1.14.5
-and Kubernetes v1.37.2 in the [private Omni template](https://github.com/AgenticHomelab/homelab-secrets/blob/main/talos/cluster-template.yaml.in). These are desired
+The maintenance baseline is Talos v1.14.8 and Kubernetes v1.37.4 in the [private Omni template](https://github.com/AgenticHomelab/homelab-secrets/blob/main/talos/cluster-template.yaml.in). These are desired
 versions, not proof of an Omni sync, a deployed upgrade or upgrade readiness.
 
 The [Talos 1.14 support matrix](https://docs.siderolabs.com/talos/v1.14/getting-started/support-matrix)
 requires Omni >=1.10.0 and supports Kubernetes 1.37; Talos 1.13 does not list
-1.37. The observed OCI Omni image is 1.12.3, but complete upgrade prerequisites
-are not thereby established.
+1.37. The Omni baseline is 1.15.1. Check deployment and upgrade prerequisites separately.
 
 Review [Talos upgrade guidance](https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos)
 and [1.14.4 notes](https://github.com/siderolabs/talos/releases/tag/v1.14.4):

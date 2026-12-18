@@ -125,17 +125,17 @@ services:
       type: workload
       target: longhorn-system/longhorn-csi-plugin
 
-  - name: nfs-csi-nodes
+  - name: truenas-csi-nodes
     class: seamless
     recoveryBudgetSeconds: 10
     workload:
       kind: daemonset
-      namespace: nfs-csi
-      name: csi-nfs-node
+      namespace: truenas-csi
+      name: truenas-csi-node
       minReplicas: 3
     probe:
       type: workload
-      target: nfs-csi/csi-nfs-node
+      target: truenas-csi/truenas-csi-node
 
   - name: cluster-dns
     class: seamless
@@ -150,16 +150,16 @@ services:
       type: dns
       target: kubernetes.default.svc.cluster.local
 
-  - name: nfs-csi-controller
+  - name: truenas-csi-controller
     class: bounded-recovery
     recoveryBudgetSeconds: 300
     workload:
       kind: deployment
-      namespace: nfs-csi
-      name: csi-nfs-controller
+      namespace: truenas-csi
+      name: truenas-csi-controller
     probe:
       type: workload
-      target: nfs-csi/csi-nfs-controller
+      target: truenas-csi/truenas-csi-controller
 
   - name: authentik-postgres
     class: bounded-recovery
@@ -387,3 +387,27 @@ services:
     probe:
       type: workload
       target: cnpg-system/barman-cloud
+
+  - name: immich-postgres
+    class: bounded-recovery
+    recoveryBudgetSeconds: 600
+    workload:
+      kind: clusters.postgresql.cnpg.io
+      namespace: immich
+      name: immich-postgres
+      minInstances: 3
+      minReadyInstances: 2
+    probe:
+      type: cnpg
+      target: immich/immich-postgres
+
+  - name: immich
+    class: bounded-recovery
+    recoveryBudgetSeconds: 300
+    workload:
+      kind: deployment
+      namespace: immich
+      name: immich-server
+    probe:
+      type: workload
+      target: immich/immich-server

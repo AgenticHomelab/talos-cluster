@@ -81,7 +81,7 @@ validate_policy() {
     return 1
   fi
 
-  missing_fields_count="$(
+  missing_fields="$(
     yq -r '
       [.services[]
       | select(
@@ -90,24 +90,11 @@ validate_policy() {
           (.recoveryBudgetSeconds | type) != "!!int" or
           (.probe.type // "") == "" or
           (.probe.target // "") == ""
-        )]
-      | length
+        )
+      | (.name // "<unnamed>")][0] // ""
     ' "$policy"
   )"
-  if ((missing_fields_count > 0)); then
-    missing_fields="$(
-      yq -r '
-        .services[]
-        | select(
-            (.name // "") == "" or
-            (.class // "") == "" or
-            (.recoveryBudgetSeconds | type) != "!!int" or
-            (.probe.type // "") == "" or
-            (.probe.target // "") == ""
-          )
-        | .name // "<unnamed>"
-      ' "$policy" | head -n 1
-    )"
+  if [[ -n "$missing_fields" ]]; then
     echo "service '$missing_fields' is missing required policy fields" >&2
     return 1
   fi
@@ -167,7 +154,26 @@ validate_policy() {
 }
 
 require yq
+require jq
 validate_policy
+
+# The caller supplies the reviewed inventory with the policy.
+retained="$(yq -o=json '.retainedLonghornVolumes // []' "$policy")"
+retired="$(yq -o=json '.retiredLonghornVolumes // []' "$policy")"
+if ! jq -en --argjson keep "$retained" --argjson retired "$retired" '
+  def uuid: type == "string" and test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$");
+  def handle: type == "string" and startswith("pvc-") and (ltrimstr("pvc-") | uuid);
+  ($retired | type == "array" and all(.[]; handle)) and
+  ($keep | type == "array"
+    and (unique_by(.name) | length) == length and (unique_by(.uid) | length) == length
+    and all(.[]; (.uid | uuid) and (.name as $name | ($retired | index($name)) == null) and
+      (if .binding == "None" then (.name | type == "string" and test("^[a-z0-9][a-z0-9.-]*$"))
+       else .binding == "Bound" and (.pvUID | uuid) and (.name | handle)
+         and ([.namespace,.claim] | all(.[]; type == "string" and length > 0)) end)))
+' >/dev/null; then
+  echo "invalid retained Longhorn inventory" >&2
+  exit 1
+fi
 
 if [[ "$policy_only" == true ]]; then
   echo "PASS: availability policy is valid: $policy"
@@ -175,7 +181,6 @@ if [[ "$policy_only" == true ]]; then
 fi
 
 require kubectl
-require jq
 require column
 
 failures=0
@@ -342,7 +347,8 @@ kubectl get poddisruptionbudget -A \
   -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,MIN-AVAILABLE:.spec.minAvailable,MAX-UNAVAILABLE:.spec.maxUnavailable,ALLOWED-DISRUPTIONS:.status.disruptionsAllowed'
 
 printf '\n%s\n' '=== CloudNativePG clusters ==='
-if kubectl api-resources --api-group=postgresql.cnpg.io -o name | grep -qx 'clusters.postgresql.cnpg.io'; then
+cnpg_resources="$(kubectl api-resources --api-group=postgresql.cnpg.io -o name)"
+if grep -Fxq 'clusters.postgresql.cnpg.io' <<<"$cnpg_resources"; then
   kubectl get clusters.postgresql.cnpg.io -A \
     -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,INSTANCES:.spec.instances,READY:.status.readyInstances,PRIMARY:.status.currentPrimary,PHASE:.status.phase'
   cnpg_health="$(
@@ -410,36 +416,61 @@ else
 fi
 
 printf '\n%s\n' '=== Longhorn volume replica placement ==='
-replicas_json="$(kubectl -n longhorn-system get replicas.longhorn.io -o json)"
-while IFS=$'\t' read -r volume state robustness desired; do
-  placement="$(
-    jq -r --arg volume "$volume" '
-      [
-        .items[]
-        | select(.spec.volumeName == $volume)
-        | select((.spec.failedAt // "") == "")
-        | select(.spec.nodeID != "")
-      ] as $replicas
-      | [
-          ($replicas | length),
-          ($replicas | map(.spec.nodeID) | unique | length)
-        ]
-      | @tsv
-    ' <<<"$replicas_json"
-  )"
-  read -r usable distinct_nodes <<<"$placement"
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' \
-    "$volume" "$state" "$robustness" "$desired" "$usable" "$distinct_nodes"
-  if [[ "$state" != attached && "$state" != detached ]] ||
-    [[ "$robustness" != healthy ]] ||
-    ((desired != 3 || usable != 3 || distinct_nodes != 3)); then
-    failures=$((failures + 1))
-  fi
-done < <(kubectl -n longhorn-system get volumes.longhorn.io -o json | jq -r '
-  .items[]
-  | [.metadata.name, .status.state, .status.robustness, (.spec.numberOfReplicas | tostring)]
-  | @tsv
-')
+# Capture every read before evaluating the inventory. Process substitution can
+# otherwise hide an API failure and turn a failed list into a successful audit.
+volumes="$(kubectl -n longhorn-system get volumes.longhorn.io -o json)"
+replicas="$(kubectl -n longhorn-system get replicas.longhorn.io -o json)"
+pvs="$(kubectl get pv -o json)"
+pvcs="$(kubectl get pvc -A -o json)"
+if ! printf '%s\n' "$volumes" "$replicas" "$pvs" "$pvcs" |
+  jq -ser --argjson keep "$retained" --argjson retired "$retired" '
+    if length != 4 or any(.[]; (.items|type) != "array") or (.[0].items|length)==0
+    then error("incomplete Longhorn or binding inventory") else . end
+    | map(.items) as [$vols,$reps,$pvs,$pvcs]
+    | def live: .metadata.deletionTimestamp == null;
+      def binding($r):
+        [$pvs[] | select(.metadata.name == $r.name or .spec.csi.volumeHandle == $r.name)] as $pv
+        | [$pvcs[] | select(.spec.volumeName == $r.name)] as $pvc
+        | if $r.binding == "None" then
+            $pv == [] and $pvc == [] and .pvName == "" and .pvStatus == ""
+          else
+            ($r.name | ltrimstr("pvc-")) as $claimUID
+            | .pvName == $r.name and .pvStatus == "Bound"
+            and .namespace == $r.namespace and .pvcName == $r.claim
+            and ($pv|length) == 1 and ($pvc|length) == 1
+            and ($pv[0] | live and .metadata.uid == $r.pvUID and .metadata.name == $r.name
+              and .status.phase == "Bound" and .spec.persistentVolumeReclaimPolicy == "Retain"
+              and .spec.csi.driver == "driver.longhorn.io" and .spec.csi.volumeHandle == $r.name
+              and .spec.claimRef.uid == $claimUID and .spec.claimRef.namespace == $r.namespace
+              and .spec.claimRef.name == $r.claim)
+            and ($pvc[0] | live and .metadata.uid == $claimUID and .status.phase == "Bound"
+              and .metadata.namespace == $r.namespace and .metadata.name == $r.claim)
+          end;
+      def preserved($r):
+        live and .metadata.uid == $r.uid and .status.state == "detached"
+        and .status.robustness == "unknown" and .status.restoreRequired == false
+        and .spec.nodeID == "" and .status.currentNodeID == "" and .spec.migrationNodeID == ""
+        and (.status.kubernetesStatus | binding($r));
+      def production:
+        .metadata.name as $name
+        | [$reps[] | select(.spec.volumeName == $name and live and (.spec.failedAt // "") == ""
+            and (.spec.nodeID | type == "string" and length > 0)) | .spec.nodeID] as $nodes
+        | live and .status.state == "attached" and .status.robustness == "healthy"
+          and .spec.numberOfReplicas == 3 and ($nodes|length) == 3 and ($nodes|unique|length) == 3;
+      ($vols | map(.metadata.name)) as $names
+      | if ($names|unique|length) != ($names|length) or ($names|length) <= ($keep|length)
+        then error("duplicate volumes or missing production inventory") else . end
+      | [($keep[] as $r | select(($names | index($r.name)) == null) | "FAIL: missing " + $r.name),
+         ($vols[] | .metadata.name as $name
+          | ($keep | map(select(.name == $name)) | first) as $r
+          | (if ($retired | index($name)) != null then false
+             elif $r then preserved($r) else production end) as $ok
+          | [(if $ok then (if $r then "RETAINED" else "PASS" end) else "FAIL" end),
+             $name, .status.state, .status.robustness] | @tsv)]
+      | .[], (if any(.[]; startswith("FAIL")) then error("Longhorn inventory mismatch") else empty end)
+  '; then
+  failures=$((failures + 1))
+fi
 
 printf '\n%s\n' 'Expected Longhorn result: every production volume is healthy and has three usable replicas on three distinct nodes.'
 
