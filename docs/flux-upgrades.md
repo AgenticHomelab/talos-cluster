@@ -1,11 +1,11 @@
 # Flux Operator ownership and future upgrade gates
 
-Status: **current GitOps ownership reconciled on 2026-10-12**.
-The `flux-operator` reconciliation unit adopts the existing
-`flux-system/flux-operator` Helm release (Operator `0.61.0`).
-The cluster `FluxInstance` runs Flux distribution `2.9.6`.
-`flux-web-ui` owns only the independent server-only `flux-web`
-release (`0.61.0`). Neither unit owns the `flux-system` Namespace.
+The GitOps target is Flux `2.10.1` on Kubernetes `1.37.4`. The
+`flux-operator` reconciliation unit owns the adopted `flux-system/flux-operator`
+Helm release. The independent `flux-web-ui` unit owns the server-only
+`flux-web` release. Both pin chart `0.64.0`. Neither owns the `flux-system`
+Namespace. See the [distribution review](flux-distribution-upgrade.md)
+for compatibility, offline evidence and outstanding live checks.
 
 [Flux Operator self-management guidance](https://fluxoperator.dev/docs/guides/migration/#automating-flux-operator-upgrades).
 
@@ -32,10 +32,9 @@ beta APIs, post-render behavior, stored CRD versions and GCR Receiver changes.
 Post-reconciliation checks confirmed Flux controllers, FluxInstance, the
 Git/SOPS source and dependent Kustomizations/HelmReleases healthy.
 
-The installed 2.9 distribution supports Kubernetes 1.34–1.36:
-[Flux 2.9 release](https://fluxcd.io/blog/2026/06/flux-v2.9.0/).
-Kubernetes 1.37 remains blocked until supported platform combinations and
-an approved new Flux version are actually available.
+The [Flux 2.9 release](https://github.com/fluxcd/flux2/releases/tag/v2.9.0)
+listed Kubernetes 1.34–1.36. The [Flux 2.10 release](https://github.com/fluxcd/flux2/releases/tag/v2.10.0)
+adds Kubernetes 1.37 support.
 
 ## For future operator or distribution upgrades
 
