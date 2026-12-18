@@ -7,6 +7,7 @@ metadata:
     restore-purpose: quarterly-restore-test
 spec:
   instances: 1
+  imageName: ghcr.io/cloudnative-pg/postgresql:18.3-system-trixie@sha256:0f29b435fb501ee534cd0c555d122a6b8e90de477de8e8381c82c5e10d9a9de4
 
   bootstrap:
     recovery:
@@ -21,7 +22,7 @@ spec:
           serverName: authentik-postgres
 
   storage:
-    size: 10Gi
+    size: 30Gi
     storageClass: longhorn
 
   resources:

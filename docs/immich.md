@@ -211,3 +211,8 @@ functional behavior and archive delivery, not only Kubernetes readiness.
 See [recovery ownership](recovery-ownership-inventory.md),
 [Service exposure](service-exposure.md), and
 [general cluster maintenance](maintenance.md) for shared boundaries.
+
+For the separately approved [database-only restore exercise](cnpg-restore-test.md),
+use the isolated Immich namespace. For monitoring, the additional Alloy
+ingress rule allows only the selected metrics collector to reach PostgreSQL
+instance metrics on TCP 9187. See [CNPG metrics](talos-metrics.md#cnpg-coverage).

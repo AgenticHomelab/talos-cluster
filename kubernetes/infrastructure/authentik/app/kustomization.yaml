@@ -7,5 +7,6 @@ resources:
   - postgres-objectstore.yaml
   - postgres-scheduled-backup.yaml
   - postgres-cluster.yaml
+  - postgres-metrics.yaml
   - helmrepository.yaml
   - helmrelease.yaml

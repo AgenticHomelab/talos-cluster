@@ -1,15 +1,8 @@
-# Authentik CloudNativePG WAL safety gate
+# CloudNativePG WAL safety gate
 
-This document records the temporary deterministic safety gate introduced after
-the August 2026 Authentik PostgreSQL WAL exhaustion incident.
-
-The gate is deliberately narrower than a full monitoring stack. Its immediate
-purpose is to prevent routine maintenance or another merge canary from starting
-while the Authentik CloudNativePG cluster has evidence of dangerous WAL retention,
-replication-slot residue, missing metrics, or degraded health.
-
-It is **read-only**. It must never mutate Kubernetes, PostgreSQL, Flux, PVCs,
-replication slots, or lifecycle state.
+The read-only guard checks Authentik, Matrix and Immich. It originated after
+the August 2026 Authentik WAL exhaustion incident. A failure blocks maintenance
+and never authorizes repair.
 
 ## Incident evidence
 
@@ -30,19 +23,29 @@ the retention mechanism.
 
 ## Guard
 
-Run:
+For an approved read-only check of all three clusters, run
 
 ```bash
-python3 scripts/automation/authentik_cnpg_safety_guard.py
+python3 scripts/automation/authentik_cnpg_safety_guard.py --target all
 ```
 
-The live path performs only:
+The historical filename and default Authentik result are unchanged. Select
+one cluster with `--target authentik`, `--target matrix` or `--target immich`.
+Legacy `--namespace` and `--cluster` options are single-cluster alternatives.
+The all-target JSON includes one result per cluster under `clusters`. A missing
+snapshot or failed collection takes precedence over an unsafe observation.
 
-- `kubectl get` of the Authentik CNPG Cluster, its instance Pods and PVCs; and
+The live path requires approved access for
+
+- `kubectl get` of each selected CNPG Cluster, its instance Pods and PVCs; and
 - unauthenticated read-only HTTP GET requests to each CNPG instance metrics
   endpoint on port `9187`.
 
-For regression tests and incident replay, an offline snapshot can be supplied:
+Immich restricts ingress. Run only from a permitted network context.
+Unreachable metrics block the guard. Do not relax network isolation to obtain a pass.
+
+Supply a single offline snapshot for the selected target, or use `--target all`
+with a JSON object mapping each namespace to its own complete snapshot.
 
 ```bash
 python3 scripts/automation/authentik_cnpg_safety_guard.py \
@@ -97,28 +100,9 @@ The current scheduler/autonomous R1 work remains inactive. This safety gate does
 not itself activate a scheduler or grant any merge, Kubernetes, Flux or database
 write authority.
 
-## Why no retention cap is applied yet
+## Current storage limits
 
-PostgreSQL `max_slot_wal_keep_size` should eventually be bounded explicitly, but
-introducing a cap while a replica still carries a large stale-like HA-slot lag
-can invalidate required WAL and turn a recoverable replica into one that needs
-reinitialization.
-
-Therefore the order is:
-
-1. deploy and run the read-only safety guard;
-2. require the current replica/slot residue to converge or diagnose it explicitly;
-3. measure non-WAL filesystem usage and representative WAL generation;
-4. choose and validate an explicit retention budget;
-5. add persistent WAL/PVC/CNPG health alerting; and
-6. only then remove the temporary incident diagnostics RBAC.
-
-A future retention limit must be based on measured headroom, recovery time and
-WAL generation rather than selecting an arbitrary number from an example.
-
-## Scope
-
-This gate is specifically for the Authentik CloudNativePG cluster because that
-cluster is a dependency of the Hermes automation plane and was the source of the
-incident. A later observability phase may generalize the same signals to all
-CloudNativePG clusters and add durable alert delivery.
+All three production manifests set `max_slot_wal_keep_size` to 10 GB.
+This limits slot retention but cannot prevent archive failures from filling
+a volume. See [metrics coverage](talos-metrics.md) and the separate
+[isolated database exercise](cnpg-restore-test.md).

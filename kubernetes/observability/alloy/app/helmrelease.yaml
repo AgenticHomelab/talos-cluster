@@ -166,6 +166,70 @@ spec:
             forward_to      = [prometheus.remote_write.oci.receiver]
           }
 
+          // Headless Services return one A record per ready production instance.
+          // Discovery requires no additional Pod RBAC or kubelet credentials.
+          discovery.dns "cnpg" {
+            names = [
+              "cnpg-metrics.authentik.svc.cluster.local",
+              "cnpg-metrics.matrix.svc.cluster.local",
+              "cnpg-metrics.immich.svc.cluster.local",
+            ]
+            type = "A"
+            port = 9187
+          }
+
+          discovery.relabel "cnpg" {
+            targets = discovery.dns.cnpg.targets
+
+            rule {
+              source_labels = ["__meta_dns_name"]
+              regex         = "cnpg-metrics[.](authentik|matrix|immich)[.]svc[.]cluster[.]local[.]?"
+              target_label  = "namespace"
+              replacement   = "$1"
+            }
+
+            rule {
+              source_labels = ["namespace"]
+              regex         = ".+"
+              action        = "keep"
+            }
+
+            // Distinguish instances without forwarding Pod addresses.
+            rule {
+              source_labels = ["__address__"]
+              action        = "hashmod"
+              modulus       = 4294967296
+              target_label  = "instance"
+            }
+          }
+
+          prometheus.scrape "cnpg" {
+            targets          = discovery.relabel.cnpg.output
+            job_name         = "talos/cnpg"
+            follow_redirects = false
+            scrape_interval  = "60s"
+            scrape_timeout   = "10s"
+            body_size_limit  = "4MiB"
+            sample_limit     = 10000
+            forward_to       = [prometheus.relabel.cnpg.receiver]
+          }
+
+          prometheus.relabel "cnpg" {
+            forward_to = [prometheus.remote_write.oci.receiver]
+
+            rule {
+              source_labels = ["__name__", "value"]
+              separator     = ";"
+              regex         = "cnpg_collector_pg_wal;size|cnpg_collector_pg_wal_archive_status;ready|(cnpg_collector_up|cnpg_pg_stat_archiver_last_(failed|archived)_time|cnpg_pg_replication_in_recovery|cnpg_pg_database_size_bytes|barman_cloud_cloudnative_pg_io_last_available_backup_timestamp);"
+              action        = "keep"
+            }
+
+            rule {
+              regex  = "__name__|job|instance|namespace|value|datname"
+              action = "labelkeep"
+            }
+          }
+
           prometheus.scrape "alloy" {
             targets = [{
               "__address__" = "127.0.0.1:12345",

@@ -83,3 +83,25 @@ The public OCI Ansible source owns the
 and [host observability configuration](https://github.com/AgenticHomelab/oci-control-server/blob/main/ansible/observability.yml).
 For the live host and receiver checks, see the
 [private control-host runbook](https://github.com/AgenticHomelab/homelab-secrets/blob/main/operations/hermes/runbooks/control-host-recovery.md#read-only-host-acceptance).
+
+## CNPG coverage
+
+Alloy resolves the three app-local headless `cnpg-metrics` Services every
+minute and scrapes HTTP port 9187 on ready production instances. DNS A records
+require no additional Pod RBAC. Immich permits only the Alloy workload from
+its namespace on this additional port. Restore clusters are excluded.
+The scrape uses no Kubernetes or remote-write credentials. It adds no
+kubelet path or TLS exception.
+
+The `talos/cnpg` job exports namespace, hashed instance and selected metric
+labels. It forwards collector health, recovery role, archiver timestamps,
+ready WAL segment count, WAL bytes, database bytes and the Barman plugin's
+latest available backup timestamp. See the [CNPG monitoring guide](https://cloudnative-pg.io/docs/1.31/monitoring/)
+and [Barman plugin metrics](https://github.com/cloudnative-pg/plugin-barman-cloud/blob/v0.16.0/web/docs/observability.md).
+
+Coordinate the [OCI Grafana rules](https://github.com/AgenticHomelab/oci-control-server/tree/main/ansible/roles/observability)
+with any PVC resize. They compare database and WAL bytes with declared capacity,
+a lower-bound estimate that excludes filesystem overhead and other files.
+Before provisioning the alerts, verify all three instances per namespace
+and the plugin timestamp in VictoriaMetrics. Preserve the singleton Alloy
+WAL drain gate before an approved rollout.
