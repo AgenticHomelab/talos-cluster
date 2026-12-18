@@ -15,10 +15,11 @@ Helm, kubectl (local Kustomize only), Flux CLI, plus envsubst and standard Linux
 binaries and checks their SHA-256 sums. No Python framework or packages are
 required. Use a clean checkout and an empty HOME without kubeconfigs or keys.
 
-Download the five exact chart versions declared by Git first:
+Fetch the exact chart archives declared by Git before offline validation.
 
 ```sh
 chart_dir=$(mktemp -d)
+./scripts/fetch-ingress-test-charts.sh "$chart_dir"
 for entry in "infrastructure external-secrets" "infrastructure traefik" "infrastructure truenas-csi" "observability alloy" "observability kube-state-metrics"; do
   read -r unit_category unit <<<"$entry"
   version=$(yq -r '.spec.chart.spec.version' "kubernetes/$unit_category/$unit/app/helmrelease.yaml")
@@ -54,6 +55,11 @@ Git's empty tree, checks the index, and inspects untracked files. It catches
 whitespace defects already committed in a clean PR checkout. Three pre-existing
 whitespace-only manifest defects were removed to establish this stronger gate;
 their rendered desired state is unchanged.
+
+The ingress contract renders Authentik, the CNPG operator, Longhorn and the
+digest-pinned app-template releases. It compares Service targets and Pod
+labels with the exact Kustomize policy rules, including traffic from Traefik
+and Alloy. The node rejoin tests use a mock Kubernetes client throughout.
 
 ## What remains protected
 

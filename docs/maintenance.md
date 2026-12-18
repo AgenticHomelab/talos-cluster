@@ -16,6 +16,25 @@ runtime verification. Changes to persistent Kubernetes state belong in Flux;
 machine lifecycle belongs to Omni. A Git revert alone cannot undo every
 version or storage migration.
 
+## Network check before returning a node to service
+
+Keep the recovered node cordoned. After separate approval for a temporary
+Pod, run `scripts/node-rejoin-network-check.sh <kubernetes-node-name>`.
+The check creates one uniquely named non-root Pod on that node in
+`longhorn-system`. It needs permission to read the node, endpoint slices
+and endpoint Pods and to create, wait for, exec into and remove the probe.
+Do not grant general access to the privileged storage namespace for this check.
+
+Confirm that Flux has reconciled `allow-node-rejoin-check` first. The chart
+restricts manager ingress by Pod label, so namespace membership alone is
+insufficient. Only the dedicated probe label in the manager namespace gains
+TCP 9500. Keep the existing manager, UI and CSI identities separate.
+
+Require successful Service DNS, Longhorn API and cross-node checks against
+ready CoreDNS and manager endpoints. Check cleanup if the command fails or
+is interrupted. The Pod deadline limits runtime but does not delete the Pod.
+A pass does not authorize an uncordon or replace the storage and quorum gates.
+
 ## Valheim world backups and Odin rollback history
 
 Cottage Lake and Brave New World keep three distinct data categories:

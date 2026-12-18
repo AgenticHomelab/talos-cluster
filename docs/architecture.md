@@ -120,6 +120,29 @@ A web route belongs to exactly one plane. A public route must not bind an intern
 
 MetalLB provides LAN addresses, cert-manager obtains certificates, ExternalDNS manages Cloudflare records, and Cloudflare DDNS tracks the home endpoint. A DNS record does not by itself mean a service is intended for public access.
 
+### Workload ingress policies
+
+App-local policies select individual controllers. Traefik is the web entry
+point for Authentik, Matrix, Element and BorgWarehouse. BorgWarehouse SSH
+also goes through Traefik, from TCP 2222 to Pod port 22. Its maintenance
+CronJob reaches only the web port under these ingress rules. Allow any
+unlabelled maintenance Job to finish before rollout.
+
+Synapse and MAS communicate directly. Only Synapse calls the two bridge
+appservices. Both bridges need Synapse and the Matrix database. For each
+production PostgreSQL cluster, allow application clients and cluster peers
+(including replica bootstrap Jobs) on TCP 5432, the CNPG operator on 8000
+and Alloy on 9187. Run direct metrics preflights only from a permitted
+context. Restore clusters have separate identities.
+
+Mumble and both Valheim Services accept public traffic on their own declared
+protocols and ports. NetworkPolicy does not replace the edge firewall.
+No egress policy is added. Before accepting a rollout, verify permitted
+routes, bridge callbacks, database replication and metrics, public TCP/UDP
+listeners and representative [denied paths](network-policy-probe.md).
+The [offline gate](testing.md) compares policies with chart renders. It
+cannot demonstrate live CNI enforcement.
+
 ## Updates and rollback
 
 Renovate creates eligible patch, minor and major dependency PRs. The dedicated
