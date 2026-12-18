@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed read-only safety preflight for the Authentik CNPG cluster."""
+"""Fail-closed read-only safety preflight for the managed CNPG clusters."""
 from __future__ import annotations
 
 import argparse
@@ -13,6 +13,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
+TARGETS = ("authentik", "matrix", "immich")
 DEFAULT_NAMESPACE = "authentik"
 DEFAULT_CLUSTER = "authentik-postgres"
 METRICS_PORT = 9187
@@ -111,7 +112,7 @@ def metric_value(
         matches.append(value)
     if len(matches) > 1:
         raise GuardError(f"metric {name} matched more than one sample")
-    return matches[0] if matches else None
+    return matches[0] if matches and math.isfinite(matches[0]) else None
 
 
 def slot_name(labels: dict[str, str]) -> str | None:
@@ -224,6 +225,8 @@ def collect_live(namespace: str, cluster_name: str) -> dict[str, Any]:
 
     instances: list[dict[str, Any]] = []
     for instance_name in sorted(instance_names):
+        if not re.fullmatch(re.escape(cluster_name) + r"-[0-9]+", instance_name):
+            raise GuardError("unexpected CNPG instance name")
         pvc = kubectl_json(namespace, "persistentvolumeclaim", instance_name)
         pod = kubectl_json(namespace, "pod", instance_name)
         pod_ip = pod.get("status", {}).get("podIP")
@@ -282,7 +285,7 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
         add_reason(reasons, "CLUSTER_READY_FALSE")
     if snapshot.get("continuous_archiving") is not True:
         add_reason(reasons, "CONTINUOUS_ARCHIVING_FALSE")
-    if not isinstance(desired, int) or desired <= 0 or ready_instances != desired or len(instances) != desired:
+    if type(desired) is not int or desired != 3 or ready_instances != desired or len(instances) != desired:
         add_reason(
             reasons,
             "READY_INSTANCE_COUNT_MISMATCH",
@@ -299,6 +302,8 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
             add_reason(reasons, "INSTANCE_METRICS_INVALID")
             continue
         name = entry["name"]
+        if name in by_name or not re.fullmatch(re.escape(snapshot["cluster"]) + r"-[0-9]+", name):
+            add_reason(reasons, "INSTANCE_IDENTITY_INVALID", instance=name)
         by_name[name] = entry
         capacity = entry.get("pvc_capacity_bytes")
         request = entry.get("pvc_request_bytes")
@@ -366,7 +371,7 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
         primary = by_name[current_primary]
         primary_slots = {
             slot.get("name"): slot
-            for slot in primary.get("slots", [])
+            for slot in (primary["slots"] if isinstance(primary.get("slots"), list) else [])
             if isinstance(slot, dict) and isinstance(slot.get("name"), str)
         }
         for name in names:
@@ -385,8 +390,8 @@ def evaluate(snapshot: dict[str, Any]) -> dict[str, Any]:
                 continue
             slot_ids = {
                 slot.get("name")
-                for slot in entry.get("slots", [])
-                if isinstance(slot, dict)
+                for slot in (entry["slots"] if isinstance(entry.get("slots"), list) else [])
+                if isinstance(slot, dict) and isinstance(slot.get("name"), str)
             }
             if stale_primary_slot in slot_ids:
                 add_reason(
@@ -421,28 +426,67 @@ def load_snapshot(path: Path) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Read-only Authentik CloudNativePG safety preflight. Any incomplete or unsafe "
-            "evidence blocks maintenance eligibility."
-        )
-    )
-    parser.add_argument("--namespace", default=DEFAULT_NAMESPACE)
-    parser.add_argument("--cluster", default=DEFAULT_CLUSTER)
-    parser.add_argument("--snapshot", type=Path, help="evaluate an offline JSON snapshot instead of reading Kubernetes")
+    parser = argparse.ArgumentParser(description="Read-only CloudNativePG maintenance preflight")
+    parser.add_argument("--target", choices=(*TARGETS, "all"), help="defaults to authentik")
+    parser.add_argument("--namespace", help="legacy single-cluster namespace")
+    parser.add_argument("--cluster", help="legacy single-cluster name")
+    parser.add_argument("--snapshot", type=Path, help="offline JSON snapshot or namespace map for --target all")
     return parser
 
 
+def unavailable(namespace: str, cluster: str, detail: str) -> dict[str, Any]:
+    return {
+        "namespace": namespace,
+        "cluster": cluster,
+        "status": "BLOCK",
+        "reasons": [{"code": "EVIDENCE_UNAVAILABLE", "detail": detail}],
+    }
+
+
 def main() -> int:
-    args = build_parser().parse_args()
+    parser = build_parser()
+    args = parser.parse_args()
+    if args.target and (args.namespace is not None or args.cluster is not None):
+        parser.error("--target cannot be combined with --namespace or --cluster")
+
+    multiple = args.target == "all"
+    if args.target:
+        targets = TARGETS if multiple else (args.target,)
+        pairs = [(target, f"{target}-postgres") for target in targets]
+    else:
+        pairs = [(args.namespace or DEFAULT_NAMESPACE, args.cluster or DEFAULT_CLUSTER)]
+
     try:
-        snapshot = load_snapshot(args.snapshot) if args.snapshot else collect_live(args.namespace, args.cluster)
-        outcome = evaluate(snapshot)
+        evidence = load_snapshot(args.snapshot) if args.snapshot else None
     except GuardError as exc:
-        print(json.dumps({"status": "BLOCK", "reasons": [{"code": "EVIDENCE_UNAVAILABLE", "detail": str(exc)}]}, sort_keys=True))
+        print(json.dumps({"status": "BLOCK", "reasons": [{"code": "EVIDENCE_UNAVAILABLE", "detail": str(exc)}]}))
         return 1
+
+    results = []
+    incomplete = False
+    for namespace, cluster in pairs:
+        try:
+            if evidence is None:
+                snapshot = collect_live(namespace, cluster)
+            else:
+                snapshot = evidence.get(namespace) if multiple else evidence
+            if not isinstance(snapshot, dict) or (snapshot.get("namespace"), snapshot.get("cluster")) != (namespace, cluster):
+                raise GuardError("missing or mismatched cluster snapshot")
+            result = evaluate(snapshot)
+        except GuardError as exc:
+            result = unavailable(namespace, cluster, str(exc))
+            incomplete = True
+        except (AttributeError, TypeError, ValueError, OverflowError):
+            result = unavailable(namespace, cluster, "invalid cluster evidence")
+            incomplete = True
+        results.append(result)
+
+    safe = all(result["status"] == "PASS" for result in results)
+    outcome = {"status": "PASS" if safe else "BLOCK", "clusters": results} if multiple else results[0]
     print(json.dumps(outcome, sort_keys=True, separators=(",", ":")))
-    return 0 if outcome["status"] == "PASS" else 2
+    if incomplete:
+        return 1
+    return 0 if safe else 2
 
 
 if __name__ == "__main__":

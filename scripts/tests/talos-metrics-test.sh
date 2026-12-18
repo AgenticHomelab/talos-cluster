@@ -22,7 +22,7 @@ yq -e '.spec.values.controller.volumes.extra[0].secret.secretName == "talos-metr
 yq -e '(.spec.values.collectors | sort | join(",")) == "deployments,nodes,pods,statefulsets" and (.spec.values.rbac.extraRules | length) == 0' "$ksm" >/dev/null
 config=$(yq -r '.spec.values.alloy.configMap.content' "$alloy")
 [[ $(printf '%s\n' "$config" | rg -c '^prometheus.remote_write ') == 1 ]]
-[[ $(printf '%s\n' "$config" | rg -c '^prometheus.scrape ') == 3 ]]
+[[ $(printf '%s\n' "$config" | rg -c '^prometheus.scrape ') == 4 ]]
 for contract in \
   'https://control-01.tailscale.svc.cluster.local/api/v1/write' \
   'password_file = "/etc/alloy/remote-write/password"' \
@@ -34,6 +34,33 @@ for contract in \
   'max_keepalive_time = "8h"'; do
   printf '%s\n' "$config" | rg -F "$contract" >/dev/null
 done
+# CNPG discovery must reach all ready production instances without log or API permissions.
+cnpg=$(sed -n '/^discovery.dns "cnpg"/,/^prometheus.scrape "alloy"/p' <<<"$config")
+for unit in infrastructure/authentik applications/matrix applications/immich; do
+  ns="${unit##*/}"
+  grep -Fq "cnpg-metrics.$ns.svc.cluster.local" <<<"$cnpg"
+  kubectl kustomize "kubernetes/$unit/app" | yq -o=json -I=0 '.' | jq -se --arg ns "$ns" '
+    any(.[]; .kind == "Service" and .metadata.name == "cnpg-metrics" and .metadata.namespace == $ns
+      and .spec.clusterIP == "None" and .spec.selector == {"cnpg.io/cluster":($ns+"-postgres"), "cnpg.io/podRole":"instance"}
+      and .spec.ports == [{"name":"metrics","port":9187,"targetPort":9187}])
+  ' >/dev/null
+done
+for contract in 'port = 9187' 'job_name = "talos/cnpg"' 'discovery.dns.cnpg.targets' 'discovery.relabel.cnpg.output' \
+  'prometheus.relabel.cnpg.receiver' 'prometheus.remote_write.oci.receiver' 'cnpg_collector_pg_wal;size' \
+  'cnpg_collector_pg_wal_archive_status;ready' 'cnpg_pg_stat_archiver_last_(failed|archived)_time' \
+  'cnpg_pg_replication_in_recovery' 'cnpg_pg_database_size_bytes' 'cnpg_collector_up' \
+  'barman_cloud_cloudnative_pg_io_last_available_backup_timestamp' '__name__|job|instance|namespace|value|datname'; do
+  tr -s ' ' <<<"$cnpg" | grep -F "$contract" >/dev/null
+done
+if grep -Eq 'bearer_token|insecure_skip_verify|password_file' <<<"$cnpg"; then exit 1; fi
+yq -o=json -I=0 '.' kubernetes/applications/immich/app/networkpolicy.yaml | jq -se '
+  any(.[]; .metadata.name == "allow-alloy-cnpg-metrics" and
+    .spec.podSelector.matchLabels == {"cnpg.io/cluster":"immich-postgres","cnpg.io/podRole":"instance"} and
+    .spec.ingress == [{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"alloy"}},
+      "podSelector":{"matchLabels":{"app.kubernetes.io/name":"alloy","app.kubernetes.io/instance":"alloy"}}}],
+      "ports":[{"protocol":"TCP","port":9187}]}])
+' >/dev/null
+echo 'PASS: scoped CNPG services, network policy and exporter allowlist.'
 # The temporary trust exception must be local to the kubelet scrape, never OCI/API.
 kubelet=$(printf '%s\n' "$config" | sed -n '/^prometheus.scrape "kubelet_resource" {/,/^}/p')
 remote=$(printf '%s\n' "$config" | sed -n '/^prometheus.remote_write "oci" {/,/^}/p')

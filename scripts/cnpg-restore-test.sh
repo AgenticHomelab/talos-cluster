@@ -1,141 +1,193 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
-namespace=authentik
-production_cluster=authentik-postgres
-restore_cluster=authentik-postgres-restore-test
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+target=
 mode=
 evidence_dir=
 approval=
-repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-manifest_dir="$repo_root/kubernetes/infrastructure/authentik/restore-test"
 
 usage() {
   cat <<'EOF'
-Usage:
-  cnpg-restore-test.sh --apply --evidence-dir PATH
-  cnpg-restore-test.sh --verify --evidence-dir PATH
-  cnpg-restore-test.sh --cleanup --approve-cleanup authentik-postgres-restore-test
+Usage: cnpg-restore-test.sh [--target authentik|matrix|immich] MODE
+  --apply --evidence-dir PATH
+  --verify --evidence-dir PATH
+  --cleanup --approve-cleanup TARGET-postgres-restore-test
 
-The apply and cleanup modes mutate only the isolated restore-test resources.
-Run them only after explicit operational approval. Verification is read-only
-apart from PostgreSQL read-only transactions in the restored cluster.
+The default target is authentik. Apply and cleanup require explicit approval.
+Verification uses read-only SQL on the isolated restore. Immich requires a
+separate restore namespace and read-only source ObjectStore. See docs/cnpg-restore-test.md.
 EOF
 }
 
 while (($#)); do
   case "$1" in
-    --apply) mode=apply; shift ;;
-    --verify) mode=verify; shift ;;
-    --cleanup) mode=cleanup; shift ;;
-    --evidence-dir) evidence_dir="$2"; shift 2 ;;
-    --approve-cleanup) approval="$2"; shift 2 ;;
+    --apply|--verify|--cleanup)
+      [[ -z "$mode" ]] || { usage >&2; exit 2; }
+      mode="${1#--}"; shift ;;
+    --target|--evidence-dir|--approve-cleanup)
+      [[ -n "${2:-}" && "$2" != --* ]] || { usage >&2; exit 2; }
+      case "$1" in
+        --target) [[ -z "$target" ]] || exit 2; target="$2" ;;
+        --evidence-dir) evidence_dir="$2" ;;
+        --approve-cleanup) approval="$2" ;;
+      esac
+      shift 2 ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "unknown argument: $1" >&2; usage >&2; exit 2 ;;
+    *) usage >&2; exit 2 ;;
   esac
 done
 
-[[ -n "$mode" ]] || { usage >&2; exit 2; }
-for command in kubectl jq date; do
-  command -v "$command" >/dev/null 2>&1 || { echo "Missing required command: $command" >&2; exit 1; }
-done
+target="${target:-authentik}"
+namespace="$target"
+production_cluster="$target-postgres"
+restore_cluster="$production_cluster-restore-test"
+object_store="$production_cluster-backups"
+category=applications
+case "$target" in
+  authentik)
+    category=infrastructure
+    database=authentik
+    tables=(public.django_migrations public.authentik_core_user)
+    checks=(djangoMigrationsTable authentikUserTable) ;;
+  matrix)
+    database=synapse
+    tables=(public.users public.events)
+    checks=(synapseUsersTable synapseEventsTable) ;;
+  immich)
+    namespace=immich-restore-test
+    object_store=immich-postgres-restore-source
+    database=immich
+    tables=(public.asset 'public."user"')
+    checks=(immichAssetTable immichUserTable) ;;
+  *) usage >&2; exit 2 ;;
+esac
+manifest="$repo_root/kubernetes/$category/$target/restore-test/cluster.yaml"
+evidence_file="$evidence_dir/cnpg-restore-evidence.json"
+case "$mode" in
+  cleanup)
+    [[ "$approval" == "$restore_cluster" ]] || {
+      echo "Cleanup requires --approve-cleanup $restore_cluster" >&2
+      exit 2
+    } ;;
+  apply|verify) [[ -n "$evidence_dir" ]] || { usage >&2; exit 2; } ;;
+  *) usage >&2; exit 2 ;;
+esac
 
-assert_production_untouched() {
-  kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$production_cluster" -o json |
+assert_production_healthy() {
+  kubectl -n "$target" get cluster.postgresql.cnpg.io "$production_cluster" -o json |
     jq -e '.status.phase == "Cluster in healthy state" and .status.readyInstances == 3' >/dev/null
 }
 
+# Check the same identity and recovery-only contract before creation, SQL or deletion.
+assert_isolated() {
+  jq -e --arg name "$restore_cluster" --arg ns "$namespace" \
+    --arg source "$production_cluster" --arg store "$object_store" '
+    .kind == "Cluster" and .apiVersion == "postgresql.cnpg.io/v1" and
+    .metadata.name == $name and .metadata.namespace == $ns and
+    .metadata.labels["restore-purpose"] == "quarterly-restore-test" and
+    .spec.instances == 1 and (.spec.plugins // [] | length) == 0 and .spec.backup == null and
+    .spec.bootstrap.recovery.source == ($source + "-backup") and
+    (.spec.externalClusters | length) == 1 and
+    (.spec.externalClusters[0] |
+      .name == ($source + "-backup") and .plugin.name == "barman-cloud.cloudnative-pg.io" and
+      .plugin.parameters.serverName == $source and .plugin.parameters.barmanObjectName == $store)
+  ' >/dev/null
+}
+
+assert_production_healthy
 case "$mode" in
   apply)
-    [[ -n "$evidence_dir" ]] || { echo "--evidence-dir is required for apply" >&2; exit 2; }
-    assert_production_untouched
-    if kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$restore_cluster" >/dev/null 2>&1; then
-      echo "Restore-test cluster already exists; refusing to replace it." >&2
-      exit 1
+    existing="$(kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$restore_cluster" --ignore-not-found -o name)"
+    [[ -z "$existing" ]] || { echo "Refusing to replace an existing restore." >&2; exit 1; }
+    if [[ "$target" == immich ]]; then
+      kubectl -n "$namespace" get objectstores.barmancloud.cnpg.io "$object_store" -o name >/dev/null
     fi
-    backup_json="$(kubectl -n "$namespace" get backups.postgresql.cnpg.io -o json)"
-    backup_record="$(jq -c --arg cluster "$production_cluster" '[.items[] | select(.spec.cluster.name == $cluster and .status.phase == "completed" and ((.status.backupId // .status.backupID // "") != "")) | {id:(.status.backupId // .status.backupID), stopped:.status.stoppedAt}] | sort_by(.stopped) | last // empty' <<<"$backup_json")"
+    backup_record="$(kubectl -n "$target" get backups.postgresql.cnpg.io -o json |
+      jq -c --arg cluster "$production_cluster" '
+        [.items[] | select(.spec.cluster.name == $cluster and .status.phase == "completed")
+         | {id:(.status.backupId // .status.backupID), stopped:.status.stoppedAt}
+         | select(.id != null and .stopped != null)] | sort_by(.stopped) | last')"
     backup_id="$(jq -r '.id // empty' <<<"$backup_record")"
     target_time="$(jq -r '.stopped // empty' <<<"$backup_record")"
-    [[ "$backup_id" =~ ^[0-9T]+$ && -n "$target_time" ]] || { echo "No completed backup is available for a pinned restore." >&2; exit 1; }
-
-    mkdir -p "$evidence_dir"
-    requested_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    jq -n --arg cluster "$restore_cluster" --arg source "$production_cluster" --arg backupId "$backup_id" --arg backupCompletedAt "$target_time" --arg requestedAt "$requested_at" \
-      '{restoreCluster:$cluster,sourceCluster:$source,backupId:$backupId,backupCompletedAt:$backupCompletedAt,requestedAt:$requestedAt,state:"requested"}' \
-      >"$evidence_dir/cnpg-restore-evidence.json"
-
-    kubectl patch --local -f "$manifest_dir/cluster.yaml" --type merge \
-      -p "{\"spec\":{\"bootstrap\":{\"recovery\":{\"recoveryTarget\":{\"backupID\":\"$backup_id\"}}}}}" \
-      -o yaml | kubectl apply -f -
-    echo "Restore requested. Wait for completion, then run --verify."
-    ;;
-  verify)
-    [[ -n "$evidence_dir" ]] || { echo "--evidence-dir is required for verification" >&2; exit 2; }
-    assert_production_untouched
-    restore_json="$(kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$restore_cluster" -o json)"
-    jq -e '.status.phase == "Cluster in healthy state" and .status.readyInstances == 1' <<<"$restore_json" >/dev/null
-
-    primary="$(jq -r '.status.currentPrimary // empty' <<<"$restore_json")"
-    [[ -n "$primary" && "$primary" == "$restore_cluster-"* ]] || {
-      echo "Restore-test primary could not be identified safely." >&2
-      exit 1
+    [[ "$backup_id" =~ ^[0-9]{8}T[0-9]{6}$ && -n "$target_time" ]] || {
+      echo "No completed backup is available for a pinned restore." >&2; exit 1;
     }
 
-    query_result="$(kubectl -n "$namespace" exec -i "$primary" -c postgres -- psql -XAt --set=ON_ERROR_STOP=1 -d authentik <<'SQL'
+    candidate="$(yq -o=json '.' "$manifest" |
+      jq --arg id "$backup_id" '.spec.bootstrap.recovery.recoveryTarget = {backupID:$id}')"
+    assert_isolated <<<"$candidate"
+    mkdir -p "$evidence_dir"
+    # Preserve the original evidence filename and refuse to overwrite a previous exercise.
+    (set -C
+     jq -n --arg cluster "$restore_cluster" --arg source "$production_cluster" --arg backupId "$backup_id" \
+       --arg backupCompletedAt "$target_time" --arg requestedAt "$(date -u +%FT%TZ)" \
+       '{restoreCluster:$cluster,sourceCluster:$source,backupId:$backupId,backupCompletedAt:$backupCompletedAt,
+         requestedAt:$requestedAt,state:"requested"}' >"$evidence_file")
+    kubectl -n "$namespace" create -f - <<<"$candidate"
+    echo "Restore requested. Wait for completion, then run --target $target --verify."
+    ;;
+  verify)
+    [[ -f "$evidence_file" ]] || { echo "Apply-time evidence is required for verification." >&2; exit 1; }
+    backup_id="$(jq -er --arg source "$production_cluster" --arg restore "$restore_cluster" '
+      select(.sourceCluster == $source and .restoreCluster == $restore and
+             (.backupCompletedAt | type == "string" and length > 0)) | .backupId' "$evidence_file")" || {
+      echo "Apply-time evidence does not match the selected target." >&2; exit 1;
+    }
+    [[ "$backup_id" =~ ^[0-9]{8}T[0-9]{6}$ ]] || exit 1
+    restore_json="$(kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$restore_cluster" -o json)"
+    assert_isolated <<<"$restore_json"
+    jq -e --arg id "$backup_id" '
+      .spec.bootstrap.recovery.recoveryTarget.backupID == $id and
+      .status.phase == "Cluster in healthy state" and .status.readyInstances == 1
+    ' <<<"$restore_json" >/dev/null
+    primary="$(jq -r '.status.currentPrimary // empty' <<<"$restore_json")"
+    [[ "$primary" =~ ^$restore_cluster-[0-9]+$ ]] || {
+      echo "Restore-test primary could not be identified safely." >&2; exit 1;
+    }
+
+    query_result="$(kubectl -n "$namespace" exec -i "$primary" -c postgres -- \
+      psql -XAt --set=ON_ERROR_STOP=1 -d "$database" <<SQL
 BEGIN READ ONLY;
 SELECT current_database();
 SELECT count(*) > 0 FROM pg_namespace WHERE nspname = 'public';
-SELECT to_regclass('public.django_migrations') IS NOT NULL;
-SELECT to_regclass('public.authentik_core_user') IS NOT NULL;
+SELECT to_regclass('${tables[0]}') IS NOT NULL;
+SELECT to_regclass('${tables[1]}') IS NOT NULL;
 ROLLBACK;
 SQL
 )"
-    expected=$'BEGIN\nauthentik\nt\nt\nt\nROLLBACK'
+    expected=$'BEGIN\n'"$database"$'\nt\nt\nt\nROLLBACK'
     [[ "$query_result" == "$expected" ]] || { echo "Representative read-only integrity checks failed." >&2; exit 1; }
-
-    evidence_file="$evidence_dir/cnpg-restore-evidence.json"
-    [[ -f "$evidence_file" ]] || { echo "Apply-time evidence is required for verification." >&2; exit 1; }
-    backup_id="$(jq -r '.backupId // empty' "$evidence_file")"
-    backup_completed_at="$(jq -r '.backupCompletedAt // empty' "$evidence_file")"
-    [[ "$backup_id" =~ ^[0-9T]+$ && -n "$backup_completed_at" ]] || { echo "Apply-time backup evidence is invalid." >&2; exit 1; }
-
-    restored_at="$(jq -r '[.status.conditions[]? | select(.type == "Ready" and .status == "True")] | last | .lastTransitionTime // empty' <<<"$restore_json")"
-    [[ -n "$restored_at" ]] || { echo "CNPG recovery completion time is unavailable." >&2; exit 1; }
-    created_at="$(jq -r '.metadata.creationTimestamp' <<<"$restore_json")"
+    restored_at="$(jq -er '[.status.conditions[]? | select(.type == "Ready" and .status == "True")] |
+      last | .lastTransitionTime // empty' <<<"$restore_json")"
+    created_at="$(jq -er '.metadata.creationTimestamp' <<<"$restore_json")"
     created_epoch="$(date -d "$created_at" +%s)"
     restored_epoch="$(date -d "$restored_at" +%s)"
-    verified_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    jq \
-      --arg startedAt "$created_at" \
-      --arg completedAt "$restored_at" \
-      --arg verifiedAt "$verified_at" \
+    ((restored_epoch >= created_epoch)) || exit 1
+    jq --arg startedAt "$created_at" --arg completedAt "$restored_at" --arg verifiedAt "$(date -u +%FT%TZ)" \
+      --arg first "${checks[0]}" --arg second "${checks[1]}" --arg database "$database" \
       --argjson elapsedSeconds "$((restored_epoch - created_epoch))" \
-      '. + {state:"verified",restoreStartedAt:$startedAt,restoreCompletedAt:$completedAt,verifiedAt:$verifiedAt,recoveryElapsedSeconds:$elapsedSeconds,checks:{clusterHealthy:true,databaseName:true,publicSchema:true,djangoMigrationsTable:true,authentikUserTable:true,productionHealthy:true}}' \
+      '. + {state:"verified",database:$database,restoreStartedAt:$startedAt,restoreCompletedAt:$completedAt,
+        verifiedAt:$verifiedAt,recoveryElapsedSeconds:$elapsedSeconds,
+        checks:{clusterHealthy:true,databaseName:true,publicSchema:true,($first):true,($second):true,productionHealthy:true}}' \
       "$evidence_file" >"$evidence_file.tmp"
     mv "$evidence_file.tmp" "$evidence_file"
     echo "PASS: isolated restore and representative read-only integrity checks succeeded."
     ;;
   cleanup)
-    [[ "$approval" == "$restore_cluster" ]] || {
-      echo "Cleanup requires --approve-cleanup $restore_cluster" >&2
-      exit 2
-    }
-    assert_production_untouched
+    kubectl -n "$namespace" get cluster.postgresql.cnpg.io "$restore_cluster" -o json | assert_isolated
     kubectl -n "$namespace" delete cluster.postgresql.cnpg.io "$restore_cluster" --wait=true
-    cleanup_complete=false
-    for _ in $(seq 1 30); do
-      if ! kubectl -n "$namespace" get pvc,pod,job -l "cnpg.io/cluster=$restore_cluster" -o name | grep -q .; then
-        cleanup_complete=true
-        break
+    for _ in {1..30}; do
+      remaining="$(kubectl -n "$namespace" get pvc,pod,job -l "cnpg.io/cluster=$restore_cluster" -o name)"
+      if [[ -z "$remaining" ]]; then
+        assert_production_healthy
+        echo "PASS: restore-test cluster and owned runtime resources were removed."
+        exit 0
       fi
       sleep 2
     done
-    if [[ "$cleanup_complete" != true ]]; then
-      echo "Cleanup incomplete: restore-test resources remain." >&2
-      exit 1
-    fi
-    assert_production_untouched
-    echo "PASS: restore-test cluster and owned runtime resources were removed."
+    echo "Cleanup incomplete: restore-test resources remain." >&2
+    exit 1
     ;;
 esac
