@@ -4,7 +4,6 @@ metadata:
   name: kube-state-metrics
   namespace: flux-system
 spec:
-  # Credential handoff and separately reviewed activation are still pending.
   suspend: false
   interval: 10m
   retryInterval: 1m

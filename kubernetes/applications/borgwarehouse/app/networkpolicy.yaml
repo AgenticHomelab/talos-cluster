@@ -1,0 +1,47 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: borgwarehouse-ingress
+  namespace: borgwarehouse
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: borgwarehouse
+      app.kubernetes.io/instance: borgwarehouse
+      app.kubernetes.io/controller: main
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-traefik
+      ports:
+        - protocol: TCP
+          port: 22
+        - protocol: TCP
+          port: 3000
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: borgwarehouse-maintenance
+      ports:
+        - protocol: TCP
+          port: 3000
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-maintenance-ingress
+  namespace: borgwarehouse
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: borgwarehouse-maintenance
+  policyTypes:
+    - Ingress
+  ingress: []

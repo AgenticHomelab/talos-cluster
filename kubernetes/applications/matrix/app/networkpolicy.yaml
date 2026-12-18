@@ -1,0 +1,173 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: synapse-ingress
+  namespace: matrix
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matrix
+      app.kubernetes.io/instance: matrix
+      app.kubernetes.io/controller: synapse
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matrix
+              app.kubernetes.io/instance: matrix
+              app.kubernetes.io/controller: mas
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matrix-signal
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mautrix-signal
+              app.kubernetes.io/instance: mautrix-signal
+              app.kubernetes.io/controller: bridge
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matrix-whatsapp
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mautrix-whatsapp
+              app.kubernetes.io/instance: mautrix-whatsapp
+              app.kubernetes.io/controller: bridge
+      ports:
+        - protocol: TCP
+          port: 8008
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mas-ingress
+  namespace: matrix
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matrix
+      app.kubernetes.io/instance: matrix
+      app.kubernetes.io/controller: mas
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-traefik
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matrix
+              app.kubernetes.io/instance: matrix
+              app.kubernetes.io/controller: synapse
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: discovery-ingress
+  namespace: matrix
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: matrix
+      app.kubernetes.io/instance: matrix
+      app.kubernetes.io/controller: discovery
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: traefik
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: traefik
+              app.kubernetes.io/instance: traefik-traefik
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: postgres-ingress
+  namespace: matrix
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: matrix-postgres
+      cnpg.io/podRole: instance
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        # Replica bootstrap Jobs share the cluster label with instances.
+        - podSelector:
+            matchLabels:
+              cnpg.io/cluster: matrix-postgres
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matrix
+              app.kubernetes.io/instance: matrix
+              app.kubernetes.io/controller: synapse
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: matrix
+              app.kubernetes.io/instance: matrix
+              app.kubernetes.io/controller: mas
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matrix-signal
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mautrix-signal
+              app.kubernetes.io/instance: mautrix-signal
+              app.kubernetes.io/controller: bridge
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: matrix-whatsapp
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mautrix-whatsapp
+              app.kubernetes.io/instance: mautrix-whatsapp
+              app.kubernetes.io/controller: bridge
+      ports:
+        - protocol: TCP
+          port: 5432
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: cnpg-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: cloudnative-pg
+              app.kubernetes.io/instance: cnpg-system-cloudnative-pg
+      ports:
+        - protocol: TCP
+          port: 8000
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: alloy
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+              app.kubernetes.io/instance: alloy
+      ports:
+        - protocol: TCP
+          port: 9187

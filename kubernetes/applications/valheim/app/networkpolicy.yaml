@@ -1,0 +1,45 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valheim-ingress
+  namespace: valheim
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: valheim
+      app.kubernetes.io/instance: valheim
+      app.kubernetes.io/controller: main
+  policyTypes:
+    - Ingress
+  ingress:
+    # Public LoadBalancer clients have no fixed source range.
+    - ports:
+        - protocol: UDP
+          port: 2456
+        - protocol: UDP
+          port: 2457
+        - protocol: UDP
+          port: 2458
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valheim2-ingress
+  namespace: valheim
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: valheim2
+      app.kubernetes.io/instance: valheim2
+      app.kubernetes.io/controller: main
+  policyTypes:
+    - Ingress
+  ingress:
+    # Public LoadBalancer clients have no fixed source range.
+    - ports:
+        - protocol: UDP
+          port: 2459
+        - protocol: UDP
+          port: 2460
+        - protocol: UDP
+          port: 2461

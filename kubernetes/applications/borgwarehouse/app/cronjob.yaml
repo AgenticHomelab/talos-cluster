@@ -12,6 +12,9 @@ spec:
     spec:
       activeDeadlineSeconds: 3600
       template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: borgwarehouse-maintenance
         spec:
           restartPolicy: OnFailure
           securityContext:
