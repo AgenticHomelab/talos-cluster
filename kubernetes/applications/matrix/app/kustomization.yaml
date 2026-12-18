@@ -5,6 +5,7 @@ resources:
   - externalsecret.yaml
   - postgres-objectstore.yaml
   - postgres-cluster.yaml
+  - postgres-metrics.yaml
   - postgres-databases.yaml
   - postgres-scheduled-backup.yaml
   - synapse-config.yaml

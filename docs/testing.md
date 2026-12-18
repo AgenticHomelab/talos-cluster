@@ -26,7 +26,7 @@ for entry in "infrastructure external-secrets" "infrastructure traefik" "infrast
   repository=$(yq -r '.spec.url' "kubernetes/$unit_category/$unit/app/helmrepository.yaml")
   helm pull "$unit" --repo "$repository" --version "$version" --destination "$chart_dir"
 done
-HELM_KUBERNETES_VERSION=v1.36.4 HELM_CHARTS_DIR="$chart_dir" ./scripts/validate-complete-desired-state.sh
+HELM_KUBERNETES_VERSION=v1.37.4 HELM_CHARTS_DIR="$chart_dir" ./scripts/validate-complete-desired-state.sh
 rm -r "$chart_dir"
 ```
 
