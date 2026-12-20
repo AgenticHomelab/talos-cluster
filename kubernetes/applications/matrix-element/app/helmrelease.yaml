@@ -36,7 +36,7 @@ spec:
             image:
               # renovate: datasource=docker depName=vectorim/element-web
               repository: vectorim/element-web
-              tag: v1.12.37
+              tag: v1.12.38
               pullPolicy: IfNotPresent
             ports:
               - name: http
