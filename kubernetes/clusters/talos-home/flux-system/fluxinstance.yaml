@@ -23,3 +23,18 @@ spec:
     url: https://github.com/AgenticHomelab/talos-cluster
     ref: refs/heads/main
     path: ./kubernetes/clusters/talos-home
+  # The "small" cluster profile caps the Helm repository index cache at 10
+  # entries, below this cluster's number of HelmRepositories. The cache fills,
+  # and source-controller emits recurring Normal "Cache is full" events for
+  # HelmChart reconciliations. Raise the cache capacity to cover all
+  # repositories with headroom, using the supported flux-operator
+  # instance-customization override (spec.kustomize.patches).
+  kustomize:
+    patches:
+      - target:
+          kind: Deployment
+          name: source-controller
+        patch: |
+          - op: add
+            path: /spec/template/spec/containers/0/args/-
+            value: --helm-cache-max-size=20
