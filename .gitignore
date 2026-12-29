@@ -18,6 +18,3 @@ etcd-snapshot-*.db
 # Local patch / diff files
 *.patch
 *.diff
-
-# Generated Gemini Web context file
-repo-context.md
