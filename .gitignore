@@ -19,5 +19,5 @@ etcd-snapshot-*.db
 *.patch
 *.diff
 
-# Generated Gemini Web context file
-repo-context.md
+# Python bytecode caches
+__pycache__/
