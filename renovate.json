@@ -113,16 +113,6 @@
       "automerge": false
     },
     {
-      "description": "Hold Traefik chart 43.0.0 until the required CRD upgrade path is reviewed",
-      "matchDatasources": [
-        "helm"
-      ],
-      "matchPackageNames": [
-        "traefik"
-      ],
-      "allowedVersions": "!/^43\\.0\\.0$/"
-    },
-    {
       "description": "Flag major updates for manual operator review",
       "matchUpdateTypes": [
         "major"
