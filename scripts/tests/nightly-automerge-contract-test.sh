@@ -50,6 +50,17 @@ assert any(
     ) and r.get("automerge") is False
     for r in rules
 )
+assert any(
+    r.get("matchUpdateTypes") == ["major"]
+    and "renovate/manual-review" in r.get("addLabels", [])
+    for r in rules
+)
+assert any(
+    r.get("matchFileNames") == ["kubernetes/infrastructure/longhorn/**"]
+    and r.get("matchUpdateTypes") == ["minor"]
+    and "renovate/manual-review" in r.get("addLabels", [])
+    for r in rules
+)
 print("PASS: Renovate creates PRs but cannot autonomously merge them")
 PY
 
@@ -81,6 +92,7 @@ yq -o=json '.' "$repo_root/.github/workflows/renovate-nightly-merge.yaml" | jq -
   (.jobs.merge.steps[0].run | contains("00|01|02|03")) and
   (.jobs.merge.steps[0].run | contains("00|01")) and
   (.jobs.merge.steps[0].run | contains(".user.login == \"renovate[bot]\"")) and
+  (.jobs.merge.steps[0].run | contains("renovate/manual-review")) and
   (.jobs.merge.steps[0].run | contains("siderolabs/talos|kubernetes/kubernetes")) and
   (.jobs.merge.steps[0].run | contains("check-runs?check_name=desired-state&filter=latest")) and
   (.jobs.merge.steps[0].run | contains(".head_sha == $sha")) and

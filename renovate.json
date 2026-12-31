@@ -123,6 +123,27 @@
       "allowedVersions": "!/^43\\.0\\.0$/"
     },
     {
+      "description": "Flag major updates for manual operator review",
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "addLabels": [
+        "renovate/manual-review"
+      ]
+    },
+    {
+      "description": "Flag Longhorn minor updates for manual operator review",
+      "matchFileNames": [
+        "kubernetes/infrastructure/longhorn/**"
+      ],
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "addLabels": [
+        "renovate/manual-review"
+      ]
+    },
+    {
       "description": "GitHub Actions owns nightly merges; Renovate must never merge directly",
       "matchPackageNames": [
         "*"

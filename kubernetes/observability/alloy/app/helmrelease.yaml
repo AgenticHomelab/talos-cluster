@@ -241,6 +241,36 @@ spec:
             forward_to      = [prometheus.remote_write.oci.receiver]
           }
 
+          prometheus.scrape "flux_operator" {
+            targets = [{
+              "__address__" = "flux-operator.flux-system.svc.cluster.local:8080",
+              "instance"    = "flux-operator",
+            }]
+            job_name         = "talos/flux-operator"
+            follow_redirects = false
+            scrape_interval  = "60s"
+            scrape_timeout   = "10s"
+            body_size_limit  = "4MiB"
+            sample_limit     = 5000
+            forward_to       = [prometheus.relabel.flux_operator.receiver]
+          }
+
+          prometheus.relabel "flux_operator" {
+            forward_to = [prometheus.remote_write.oci.receiver]
+
+            rule {
+              source_labels = ["__name__"]
+              regex         = "flux_resource_info|flux_instance_info|up"
+              action        = "keep"
+            }
+
+            // Keep only bounded status labels; drop repo URLs, paths and revisions.
+            rule {
+              regex  = "__name__|job|instance|kind|name|exported_namespace|namespace|ready|suspended"
+              action = "labelkeep"
+            }
+          }
+
           discovery.kubernetes "nodes" {
             role              = "node"
             api_server        = "https://kubernetes.default.svc:443"

@@ -22,7 +22,7 @@ yq -e '.spec.values.controller.volumes.extra[0].secret.secretName == "talos-metr
 yq -e '(.spec.values.collectors | sort | join(",")) == "deployments,nodes,pods,statefulsets" and (.spec.values.rbac.extraRules | length) == 0' "$ksm" >/dev/null
 config=$(yq -r '.spec.values.alloy.configMap.content' "$alloy")
 [[ $(printf '%s\n' "$config" | rg -c '^prometheus.remote_write ') == 1 ]]
-[[ $(printf '%s\n' "$config" | rg -c '^prometheus.scrape ') == 4 ]]
+[[ $(printf '%s\n' "$config" | rg -c '^prometheus.scrape ') == 5 ]]
 for contract in \
   'https://control-01.tailscale.svc.cluster.local/api/v1/write' \
   'password_file = "/etc/alloy/remote-write/password"' \
@@ -61,6 +61,18 @@ yq -o=json -I=0 '.' kubernetes/applications/immich/app/networkpolicy.yaml | jq -
       "ports":[{"protocol":"TCP","port":9187}]}])
 ' >/dev/null
 echo 'PASS: scoped CNPG services, network policy and exporter allowlist.'
+flux_op=$(sed -n '/^prometheus.scrape "flux_operator"/,/^discovery.kubernetes "nodes"/p' <<<"$config")
+for contract in \
+  'flux-operator.flux-system.svc.cluster.local:8080' \
+  'job_name = "talos/flux-operator"' \
+  'follow_redirects = false' \
+  'prometheus.relabel.flux_operator.receiver' \
+  'flux_resource_info|flux_instance_info|up' \
+  '__name__|job|instance|kind|name|exported_namespace|namespace|ready|suspended'; do
+  tr -s ' ' <<<"$flux_op" | grep -F "$contract" >/dev/null
+done
+if grep -Eq 'bearer_token|insecure_skip_verify|password_file' <<<"$flux_op"; then exit 1; fi
+echo 'PASS: scoped Flux Operator status metrics scrape and bounded label allowlist.'
 # The temporary trust exception must be local to the kubelet scrape, never OCI/API.
 kubelet=$(printf '%s\n' "$config" | sed -n '/^prometheus.scrape "kubelet_resource" {/,/^}/p')
 remote=$(printf '%s\n' "$config" | sed -n '/^prometheus.remote_write "oci" {/,/^}/p')
