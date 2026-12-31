@@ -59,7 +59,8 @@ jobs:
                   (.head.ref | startswith("renovate/")) and
                   .base.ref == "main" and
                   (.draft | not) and
-                  any(.labels[]?; .name == "dependencies")
+                  any(.labels[]?; .name == "dependencies") and
+                  (any(.labels[]?; .name == "renovate/manual-review") | not)
                 ) | [.number, .head.sha] | @tsv] | .[]
               ')"
 
