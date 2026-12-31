@@ -62,14 +62,13 @@ EOF
 
 # The only merge actor is the lightweight nightly Actions job.
 yq -o=json '.' "$repo_root/.github/workflows/renovate-nightly-merge.yaml" | jq -e '
-  .on.schedule == [{"cron":"7,22,37,52 0-3 * * *","timezone":"Europe/Helsinki"}] and
-  .on.repository_dispatch.types == ["renovate-nightly-merge"] and
+  .on.schedule == [{"cron":"15 0,1,3 * * *","timezone":"Europe/Helsinki"}] and
+  (.on | has("repository_dispatch") | not) and
   (.on | has("pull_request_target") | not) and
   .concurrency["cancel-in-progress"] == false and
   .permissions == {} and
   (.jobs.merge.if | contains("vars.RENOVATE_NIGHTLY_MERGE_ENABLED == \u0027true\u0027")) and
   (.jobs.merge.if | contains("github.event_name == \u0027schedule\u0027")) and
-  (.jobs.merge.if | contains("github.event_name == \u0027repository_dispatch\u0027")) and
   (.jobs.merge.if | contains("pull_request_target") | not) and
   .jobs.merge.permissions == {"checks":"read","contents":"write","pull-requests":"read"} and
   .jobs.merge["timeout-minutes"] == 5 and

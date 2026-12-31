@@ -11,24 +11,20 @@ independently monitors and repairs runtime failures.
 
 - General merge window: **00:00–03:59** in `Europe/Helsinki`, including DST.
 - Longhorn dependency PR window: **00:00–01:59**.
-- Eligible patch, minor and major dependency updates are merged with squash.
+- Eligible patch and minor dependency updates are merged with squash.
+- **Major updates and Longhorn minor updates** are labeled `renovate/manual-review` and excluded from unattended merges.
 - **Talos Linux and Kubernetes versions are owned by the private Omni source.**
   Their PRs are never merged by this workflow and require the separate Omni
   upgrade procedure.
 - No new CI, Helm rendering, cluster access or custom service is required.
 
-The independent control-01 systemd timer submits a repository_dispatch event
-of type renovate-nightly-merge at 00:15 and 00:45 in each hour from 00:00
-through 03:59 (Europe/Helsinki). This dispatch triggers the same GitHub Actions
-merger; no host-side PR selection or merge happens. The workflow avoids
-pull_request_target because GitHub's default Actions event policy blocks it
-here. Scheduled and dispatch sweeps inspect the full queue, so Renovate PR
-activity is picked up by the next sweep.
-
-The GitHub `schedule` also requests fallback sweeps every 15 minutes from
-00:07 through 03:52. GitHub-hosted scheduled jobs may start hours late or be
-dropped. Every workflow invocation checks Finland local time again. No merge
-starts at or after 04:00.
+The workflow uses GitHub Actions `schedule` alone with three sweeps per night
+at **00:15, 01:15 and 03:15** (`Europe/Helsinki`). The first two cover
+Longhorn's 00:00–01:59 window and initial merges; the 03:15 sweep catches
+rebased PRs. The previous `control-01` `repository_dispatch` trigger is no
+longer used. GitHub-hosted scheduled jobs may start late or be dropped, and
+every workflow invocation checks Finland local time again. No merge starts at or
+after 04:00.
 A successful out-of-window job means no merge was attempted.
 
 The workflow uses the default-branch definition, never checks out or executes

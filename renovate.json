@@ -4,6 +4,9 @@
     "github>bjw-s/renovate-config#794b01f9408c880a88323729deb83507417175c9"
   ],
   "timezone": "Europe/Helsinki",
+  "schedule": [
+    "before 4am on monday"
+  ],
   "dependencyDashboard": true,
   "dependencyDashboardApproval": false,
   "configMigration": false,
