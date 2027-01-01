@@ -23,7 +23,6 @@ resources:
   - infrastructure/external-services
   - infrastructure/flux-operator
   - infrastructure/flux-web-ui
-  - infrastructure/hermes-admin
   - infrastructure/hermes-readonly
   - infrastructure/kube-dns
   - infrastructure/longhorn

@@ -34,7 +34,7 @@ The three Talos control-plane nodes are physical mini PCs running Talos bare-met
 
 Follow [`docs/agents/operating-model.md`](docs/agents/operating-model.md). Use task-specific branches, Conventional Commits, English documentation, operator-reviewed PRs, exact-head offline CI, and current-`main` integration checks.
 
-- **Trusted Hermes administrator authority (authorized 2026-10-29 for `talos-home` and `control-01`):** For a user-assigned incident or approved implementation, Hermes is authorized to run native diagnostic and repair operations without per-command approval via `hermes-admin` ([operational access](docs/agents/hermes-operational-access.md); read-only fallback in [readonly contract](docs/agents/hermes-kubernetes-readonly.md); direct-node credentials remain operator-only). This is a scoped exception only: persistent cluster state still belongs in GitOps and host state in OCI Ansible; OKE and unrelated OCI resources stay out of scope; it does not bypass PR review/merge rules or authorize arbitrary destruction, publication, or reactivating retired jobs.
+- **Hermes Kubernetes authority (updated 2027-01-01):** `hermes-admin` Kubernetes RBAC is retired in favor of read-only inspection (`hermes-readonly` + read-only Flux/Grafana MCP; see [readonly contract](docs/agents/hermes-kubernetes-readonly.md)). Persistent cluster changes go through GitOps PRs; emergency mutating commands remain operator-only. Hermes nightly cron runs are retired; eligible Renovate PR merges run without AI via GitHub Actions. Direct-node credentials remain operator-only, and OKE/unrelated OCI resources stay out of scope.
 
 ## High-risk operational gates
 
